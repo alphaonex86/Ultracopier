@@ -7,7 +7,7 @@
     <x>0</x>
     <y>0</y>
     <width>527</width>
-    <height>237</height>
+    <height>262</height>
    </rect>
   </property>
   <layout class="QGridLayout" name="gridLayout">
@@ -15,7 +15,7 @@
     <widget class="QCheckBox" name="speedWithProgressBar"/>
    </item>
    <item row="3" column="0" colspan="2">
-    <widget class="QLabel" name="label">
+    <widget class="QLabel" name="labelDualProgression">
      <property name="text">
       <string>Show dual progression</string>
      </property>
