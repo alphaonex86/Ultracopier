@@ -93,7 +93,7 @@
         <location filename="../../../CopyEngineManager.cpp" line="257"/>
         <location filename="../../../CopyEngineManager.cpp" line="271"/>
         <source>Warning</source>
-        <translation type="unfinished"></translation>
+        <translation>警告</translation>
     </message>
     <message>
         <location filename="../../../CopyEngineManager.cpp" line="229"/>
