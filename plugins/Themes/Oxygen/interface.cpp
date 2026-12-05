@@ -726,11 +726,23 @@ void Themes::forceCopyMode(const Ultracopier::CopyMode &mode)
     ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Notice,"start");
     modeIsForced=true;
     this->mode=mode;
-    if(mode==Ultracopier::Copy)
+    if(!customModeLabel.isEmpty())
+        ui->tabWidget->setTabText(0,tr("%1 list").arg(customModeLabel));
+    else if(mode==Ultracopier::Copy)
         ui->tabWidget->setTabText(0,tr("Copy list"));
     else
         ui->tabWidget->setTabText(0,tr("Move list"));
     updateModeAndType();
+    updateTitle();
+}
+
+void Themes::setCustomModeLabel(const std::string &label)
+{
+    customModeLabel=QString::fromStdString(label);
+    if(!customModeLabel.isEmpty())
+        ui->tabWidget->setTabText(0,tr("%1 list").arg(customModeLabel));
+    else if(modeIsForced)
+        ui->tabWidget->setTabText(0,mode==Ultracopier::Copy ? tr("Copy list") : tr("Move list"));
     updateTitle();
 }
 
@@ -1570,30 +1582,20 @@ void Themes::updateProgressionColorBar()
 
 void Themes::updateTitle()
 {
-    if(uiOptions->showProgressionInTheTitle->isChecked() && totalSize>0)
-    {
-        if(!modeIsForced)
-            this->setWindowTitle(tr("%1 %2% of %3").arg(QString::fromStdString(facilityEngine->translateText("Transfer"))).arg((currentSize*100)/totalSize).arg(QString::fromStdString(facilityEngine->sizeToString((double)totalSize)))+QStringLiteral(" - ")+QString::fromStdString(facilityEngine->softwareName()));
-        else
-        {
-            if(mode==Ultracopier::Copy)
-                this->setWindowTitle(tr("%1 %2% of %3").arg(QString::fromStdString(facilityEngine->translateText("Copy"))).arg((currentSize*100)/totalSize).arg(QString::fromStdString(facilityEngine->sizeToString((double)totalSize)))+QStringLiteral(" - ")+QString::fromStdString(facilityEngine->softwareName()));
-            else
-                this->setWindowTitle(tr("%1 %2% of %3").arg(QString::fromStdString(facilityEngine->translateText("Move"))).arg((currentSize*100)/totalSize).arg(QString::fromStdString(facilityEngine->sizeToString((double)totalSize)))+QStringLiteral(" - ")+QString::fromStdString(facilityEngine->softwareName()));
-        }
-    }
+    QString modePrefix;
+    if(!customModeLabel.isEmpty())
+        modePrefix=customModeLabel;
+    else if(!modeIsForced)
+        modePrefix=QString::fromStdString(facilityEngine->translateText("Transfer"));
+    else if(mode==Ultracopier::Copy)
+        modePrefix=QString::fromStdString(facilityEngine->translateText("Copy"));
     else
-    {
-        if(!modeIsForced)
-            this->setWindowTitle(QStringLiteral("%1").arg(QString::fromStdString(facilityEngine->translateText("Transfer")))+QStringLiteral(" - ")+QString::fromStdString(facilityEngine->softwareName()));
-        else
-        {
-            if(mode==Ultracopier::Copy)
-                this->setWindowTitle(QStringLiteral("%1").arg(QString::fromStdString(facilityEngine->translateText("Copy")))+QStringLiteral(" - ")+QString::fromStdString(facilityEngine->softwareName()));
-            else
-                this->setWindowTitle(QStringLiteral("%1").arg(QString::fromStdString(facilityEngine->translateText("Move")))+QStringLiteral(" - ")+QString::fromStdString(facilityEngine->softwareName()));
-        }
-    }
+        modePrefix=QString::fromStdString(facilityEngine->translateText("Move"));
+
+    if(uiOptions->showProgressionInTheTitle->isChecked() && totalSize>0)
+        this->setWindowTitle(tr("%1 %2% of %3").arg(modePrefix).arg((currentSize*100)/totalSize).arg(QString::fromStdString(facilityEngine->sizeToString((double)totalSize)))+QStringLiteral(" - ")+QString::fromStdString(facilityEngine->softwareName()));
+    else
+        this->setWindowTitle(modePrefix+QStringLiteral(" - ")+QString::fromStdString(facilityEngine->softwareName()));
 }
 
 /** \brief Create progessive icon

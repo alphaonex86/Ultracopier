@@ -35,6 +35,8 @@ signals:
     void newMoveWithoutDestination(std::vector<std::string> sources) const;
     /** new move with destination have been pased by the CLI */
     void newMove(std::vector<std::string> sources,std::string destination) const;
+    /** new verified move (runs copy without deleting sources, labeled "Verified Move") */
+    void newVerifiedMove(std::vector<std::string> sources,std::string destination) const;
     /** new transfer list pased by the CLI */
     void newTransferList(std::string engine,std::string mode,std::string file) const;
 

@@ -283,6 +283,11 @@ void EventDispatcher::initFunction()
         return;
     }
     localListener.listenServer();
+    if(!connect(&cliParser, &CliParser::newVerifiedMove, core, &Core::newVerifiedMove))
+    {
+        std::cerr << "connect error at " << __FILE__ << ":" << std::to_string(__LINE__) << std::endl;
+        abort();
+    }
     //load the systray icon
     if(backgroundIcon==NULL)
     {

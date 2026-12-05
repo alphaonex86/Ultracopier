@@ -60,6 +60,8 @@ class PluginInterface_Themes : public QWidget
         virtual void setCopyType(const Ultracopier::CopyType&) = 0;
         /// \brief set the copyMove -> copy or move, to force in copy or move, else support both
         virtual void forceCopyMode(const Ultracopier::CopyMode&) = 0;
+        /// \brief optional custom display label for the transfer mode (e.g. "Verified Move")
+        virtual void setCustomModeLabel(const std::string &label) { (void)label; }
         /// \brief set if transfer list is exportable/importable
         virtual void setTransferListOperation(const Ultracopier::TransferListOperation &transferListOperation) = 0;
         /** \brief set if the order is external (like file manager copy)
