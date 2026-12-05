@@ -274,6 +274,7 @@ macx {
     ICON = $$PWD/../resources/ultracopier.icns
     #QT += macextras
     VERSION = 2.0.0.1
+    LIBS += -framework IOKit -framework CoreFoundation
 }
 FORMS += $$PWD/../HelpDialog.ui \
     $$PWD/../PluginInformation.ui \
