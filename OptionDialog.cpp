@@ -7,14 +7,23 @@
 #include "ui_OptionDialog.h"
 #include "OSSpecific.h"
 #include "LanguagesManager.h"
+#include "TransferHistoryManager.h"
 #include "cpp11addition.h"
 #include "FacilityEngine.h"
 
+#include <QCheckBox>
 #include <QDomElement>
 #include <QFileDialog>
+#include <QFormLayout>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
 #include <QMessageBox>
+#include <QPushButton>
+#include <QSpinBox>
 #include <QStyleFactory>
 #include <QString>
+#include <QVBoxLayout>
 #ifndef NOAUDIO
 #include <QAudioOutput>
 #endif
@@ -35,6 +44,46 @@ OptionDialog::OptionDialog() :
     allPluginsIsLoaded=false;
     oSSpecific=NULL;
     ui->setupUi(this);
+
+    // Programmatically add History options section (topLevelItem index 8)
+    historyTreeItem=new QTreeWidgetItem(ui->treeWidget,QStringList() << tr("History"));
+    historyOptionsPage=new QWidget(ui->stackedWidget);
+    {
+        QVBoxLayout *pageLayout=new QVBoxLayout(historyOptionsPage);
+        QFormLayout *formLayout=new QFormLayout();
+
+        historyEnabledCheck=new QCheckBox(tr("Record copy and move transfers in history"),historyOptionsPage);
+        historyMaxEntriesSpin=new QSpinBox(historyOptionsPage);
+        historyMaxEntriesSpin->setRange(10,5000);
+        historyMaxEntriesSpin->setSingleStep(50);
+
+        historyStoragePathEdit=new QLineEdit(historyOptionsPage);
+        historyStoragePathEdit->setReadOnly(true);
+        if(TransferHistoryManager::transferHistoryManager!=nullptr)
+            historyStoragePathEdit->setText(TransferHistoryManager::transferHistoryManager->storageFilePath());
+
+        formLayout->addRow(tr("Enable history:"),historyEnabledCheck);
+        formLayout->addRow(tr("Maximum history entries:"),historyMaxEntriesSpin);
+        formLayout->addRow(tr("History file:"),historyStoragePathEdit);
+        pageLayout->addLayout(formLayout);
+
+        QHBoxLayout *btnLayout=new QHBoxLayout();
+        QPushButton *btnOpenHistory=new QPushButton(tr("Open Transfer History..."),historyOptionsPage);
+        QPushButton *btnClearHistory=new QPushButton(tr("Clear History"),historyOptionsPage);
+        btnLayout->addWidget(btnOpenHistory);
+        btnLayout->addWidget(btnClearHistory);
+        btnLayout->addStretch();
+        pageLayout->addLayout(btnLayout);
+        pageLayout->addStretch();
+
+        connect(historyEnabledCheck,&QCheckBox::toggled,this,&OptionDialog::historyEnabledToggled);
+        connect(historyMaxEntriesSpin,static_cast<void(QSpinBox::*)(int)>(&QSpinBox::valueChanged),
+                this,&OptionDialog::historyMaxEntriesChanged);
+        connect(btnOpenHistory,&QPushButton::clicked,this,&OptionDialog::showHistoryRequested);
+        connect(btnClearHistory,&QPushButton::clicked,this,&OptionDialog::historyClearClicked);
+    }
+    ui->stackedWidget->addWidget(historyOptionsPage);
+
     ui->treeWidget->topLevelItem(0)->setSelected(true);
     ui->treeWidget->topLevelItem(4)->setForeground(0,QColor(150, 150, 150, 255));
     ui->treeWidget->topLevelItem(5)->setForeground(0,QColor(150, 150, 150, 255));
@@ -368,6 +417,9 @@ void OptionDialog::on_treeWidget_itemSelectionChanged()
     //log
     else if(selectedItem==ui->treeWidget->topLevelItem(7))
         ui->stackedWidget->setCurrentWidget(ui->stackedWidgetLog);
+    //history
+    else if(selectedItem==historyTreeItem)
+        ui->stackedWidget->setCurrentWidget(historyOptionsPage);
     else
     {
         int index;
@@ -441,6 +493,8 @@ void OptionDialog::loadOption()
     #endif
     newOptionValue("CopyListener",	"CatchCopyAsDefault",		OptionEngine::optionEngine->getOptionValue("CopyListener","CatchCopyAsDefault"));
     newOptionValue("CopyEngine",	"List",                     OptionEngine::optionEngine->getOptionValue("CopyEngine","List"));
+    newOptionValue("TransferHistory","enabled",                 OptionEngine::optionEngine->getOptionValue("TransferHistory","enabled"));
+    newOptionValue("TransferHistory","maxEntries",              OptionEngine::optionEngine->getOptionValue("TransferHistory","maxEntries"));
     if(ResourcesManager::resourcesManager->getWritablePath().empty())
         ui->checkBox_Log->setEnabled(false);
     else
@@ -662,6 +716,26 @@ void OptionDialog::newOptionValue(const std::string &group,const std::string &na
         {
             QString settingsFilePath=QString::fromStdString(ResourcesManager::resourcesManager->getWritablePath());
             ui->portable->setChecked(QFile::exists(settingsFilePath+"/Ultracopier.conf"));
+        }
+    }
+    else if(group=="TransferHistory")
+    {
+        if(name=="enabled" && historyEnabledCheck!=nullptr)
+        {
+            const bool prev=historyEnabledCheck->blockSignals(true);
+            historyEnabledCheck->setChecked(stringtobool(value));
+            historyEnabledCheck->blockSignals(prev);
+        }
+        else if(name=="maxEntries" && historyMaxEntriesSpin!=nullptr)
+        {
+            bool ok=false;
+            const uint32_t parsed=stringtouint32(value,&ok);
+            if(ok)
+            {
+                const bool prev=historyMaxEntriesSpin->blockSignals(true);
+                historyMaxEntriesSpin->setValue(static_cast<int>(parsed));
+                historyMaxEntriesSpin->blockSignals(prev);
+            }
         }
     }
 }
@@ -1120,6 +1194,32 @@ void OptionDialog::on_portable_toggled(bool)
     }
     else
         QFile::remove(settingsFilePath+"/Ultracopier.conf");
+}
+
+void OptionDialog::historyEnabledToggled(bool checked)
+{
+    if(allPluginsIsLoaded && OptionEngine::optionEngine!=nullptr)
+        OptionEngine::optionEngine->setOptionValue("TransferHistory","enabled",booltostring(checked));
+}
+
+void OptionDialog::historyMaxEntriesChanged(int value)
+{
+    if(allPluginsIsLoaded && OptionEngine::optionEngine!=nullptr)
+        OptionEngine::optionEngine->setOptionValue("TransferHistory","maxEntries",std::to_string(value));
+}
+
+void OptionDialog::historyClearClicked()
+{
+    if(TransferHistoryManager::transferHistoryManager==nullptr)
+        return;
+    const QMessageBox::StandardButton reply=QMessageBox::question(
+        this,
+        tr("Clear Transfer History"),
+        tr("Remove all entries from transfer history?"),
+        QMessageBox::Yes|QMessageBox::No,
+        QMessageBox::No);
+    if(reply==QMessageBox::Yes)
+        TransferHistoryManager::transferHistoryManager->clearHistory();
 }
 
 #ifndef NOAUDIO
