@@ -26,6 +26,7 @@
 #endif
 #include "CopyListener.h"
 #include "OptionDialog.h"
+#include "TransferHistoryDialog.h"
 #include "CopyEngineManager.h"
 #include "LocalListener.h"
 #include "CliParser.h"
@@ -83,6 +84,7 @@ class EventDispatcher : public QObject
         CopyListener *copyServer;
         Core *core;
         OptionDialog optionDialog;
+        TransferHistoryDialog *historyDialog;
         #ifdef ULTRACOPIER_INTERNET_SUPPORT
         InternetUpdater internetUpdater;
         #endif

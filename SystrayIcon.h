@@ -66,6 +66,7 @@ class SystrayIcon : public QSystemTrayIcon
         QAction* actionSaveBugReport;
         #endif
         QAction* actionMenuAbout;		///< Pointer on the About action
+        QAction* actionHistory;			///< Pointer on the Transfer History action
         QAction* actionOptions;			///< Pointer on the Options action
         QAction* actionProductKey;			///< Pointer on the Product key action
         QIcon IconQuit;			///< Pointer on the icon for quit
@@ -139,6 +140,8 @@ class SystrayIcon : public QSystemTrayIcon
         void tryUncatchCopy() const;
         /// \brief Show the help dialog
         void showHelp() const;
+        /// \brief Show the transfer history dialog
+        void showHistory() const;
         /// \brief Show the help option
         void showOptions() const;
         /// \brief Show the help option

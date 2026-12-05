@@ -131,6 +131,7 @@ private slots:
     void forcedModeAddFolderToCopy();
     void forcedModeAddFileToMove();
     void forcedModeAddFolderToMove();
+    void forcedModeAddFromHistory();
     void uiUpdateSpeed();
     void uigeneralSpacing();
     void uigeneralMargin();
@@ -181,6 +182,7 @@ private:
     void updateOverallInformation();
     void updateCurrentFileInformation();
     QMenu *menu;
+    QAction *actionAddFromHistory;
     Ultracopier::EngineActionInProgress action;
     void closeEvent(QCloseEvent *event);
     int32_t currentSpeed;///< in KB/s, assume as 0KB/s as default like every where

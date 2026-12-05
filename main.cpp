@@ -15,6 +15,7 @@
 #include "OptionEngine.h"
 #include "PluginsManager.h"
 #include "ProductKey.h"
+#include "TransferHistoryManager.h"
 
 #ifndef ULTRACOPIER_PLUGIN_ALL_IN_ONE_DIRECT
 #ifdef ULTRACOPIER_PLUGIN_ALL_IN_ONE
@@ -96,6 +97,11 @@ void registerTheOptions()
     KeysList.clear();
     KeysList.push_back(std::pair<std::string, std::string>("LoadAtSessionStarting","true"));
     OptionEngine::optionEngine->addOptionGroup("SessionLoader",KeysList);
+
+    KeysList.clear();
+    KeysList.push_back(std::pair<std::string, std::string>("enabled","true"));
+    KeysList.push_back(std::pair<std::string, std::string>("maxEntries","200"));
+    OptionEngine::optionEngine->addOptionGroup("TransferHistory",KeysList);
 }
 
 /// \brief Define the main() for the point entry
@@ -133,6 +139,7 @@ int main(int argc, char *argv[])
     #endif
     ResourcesManager::resourcesManager=new ResourcesManager();
     registerTheOptions();
+    TransferHistoryManager::transferHistoryManager=new TransferHistoryManager();
 
     PluginsManager::pluginsManager=new PluginsManager();
     LanguagesManager::languagesManager=new LanguagesManager();
@@ -156,6 +163,8 @@ int main(int argc, char *argv[])
     LanguagesManager::languagesManager=NULL;
     delete PluginsManager::pluginsManager;
     PluginsManager::pluginsManager=NULL;
+    delete TransferHistoryManager::transferHistoryManager;
+    TransferHistoryManager::transferHistoryManager=NULL;
     delete OptionEngine::optionEngine;
     OptionEngine::optionEngine=NULL;
     delete ResourcesManager::resourcesManager;

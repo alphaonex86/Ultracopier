@@ -74,6 +74,7 @@ Themes::Themes(const bool &alwaysOnTop,
     getOldProgression(0),
     sysTrayIcon(NULL),
     menu(NULL),
+    actionAddFromHistory(NULL),
     action(Ultracopier::EngineActionInProgress::Idle),
     currentSpeed(0),
     storeIsInPause(false),
@@ -150,6 +151,7 @@ Themes::Themes(const bool &alwaysOnTop,
     uiOptions->toolBox->setCurrentIndex(0);
     uiOptions->checkBoxShowSpeed->setChecked(checkBoxShowSpeed);
     menu=new QMenu(this);
+    actionAddFromHistory=new QAction(tr("Add from history..."),this);
     ui->add->setMenu(menu);
     ui->interfaceLayout->setSpacing(uiOptions->generalSpacing->value());
     const quint8 margin=(quint8)uiOptions->generalMargin->value();//QSpinBox with no explicit range: 0..99
@@ -180,6 +182,7 @@ Themes::Themes(const bool &alwaysOnTop,
     connect(ui->actionAddFolderToCopy,&QAction::triggered,this,&Themes::forcedModeAddFolderToCopy);
     connect(ui->actionAddFolderToMove,&QAction::triggered,this,&Themes::forcedModeAddFolderToMove);
     connect(ui->actionAddFolder,&QAction::triggered,this,&Themes::forcedModeAddFolder);
+    connect(actionAddFromHistory,&QAction::triggered,this,&Themes::forcedModeAddFromHistory);
     connect(ui->exportErrorToTransferList,&QToolButton::triggered,this,&Themes::exportErrorIntoTransferList);
 
     //setup the search part
@@ -262,6 +265,7 @@ Themes::Themes(const bool &alwaysOnTop,
         ui->actionAddFolder->setIcon(listAdd);
         ui->actionAddFolderToCopy->setIcon(listAdd);
         ui->actionAddFolderToMove->setIcon(listAdd);
+        actionAddFromHistory->setIcon(listAdd);
     }
     #ifdef Q_OS_WIN32
     pixmapTop=QPixmap(themePath+QStringLiteral("resources/SystemTrayIcon/systray_Uncaught_Windows.png"));
@@ -1150,6 +1154,11 @@ void Themes::updateModeAndType()
             menu->addAction(ui->actionAddFolderToMove);
         }
     }
+    if(actionAddFromHistory!=NULL)
+    {
+        menu->addSeparator();
+        menu->addAction(actionAddFromHistory);
+    }
 }
 
 void Themes::forcedModeAddFile()
@@ -1188,6 +1197,12 @@ void Themes::forcedModeAddFolderToMove()
     emit userAddFolder(Ultracopier::Move);
 }
 
+void Themes::forcedModeAddFromHistory()
+{
+    ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Notice,"start");
+    emit userAddFromHistory();
+}
+
 void Themes::newLanguageLoaded()
 {
     ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Notice,"start");
@@ -1195,6 +1210,8 @@ void Themes::newLanguageLoaded()
         forceCopyMode(mode);
     ui->retranslateUi(this);
     uiOptions->retranslateUi(this);
+    if(actionAddFromHistory!=NULL)
+        actionAddFromHistory->setText(tr("Add from history..."));
     uiOptions->comboBox_copyEnd->setItemText(0,tr("Don't close if errors are found"));
     uiOptions->comboBox_copyEnd->setItemText(1,tr("Never close"));
     uiOptions->comboBox_copyEnd->setItemText(2,tr("Always close"));

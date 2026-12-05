@@ -493,7 +493,10 @@ bool CopyEngine::newCopy(const std::vector<std::string> &sources)
         ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Information,"Canceled by the user");
         return false;
     }
-    return listThread->newCopy(sources,destination);
+    const bool accepted=listThread->newCopy(sources,destination);
+    if(accepted)
+        emit transferOrderAdded(Ultracopier::Copy,sources,destination);
+    return accepted;
 }
 
 bool CopyEngine::newCopy(const std::vector<std::string> &sources,const std::string &destination)
@@ -505,7 +508,10 @@ bool CopyEngine::newCopy(const std::vector<std::string> &sources,const std::stri
         QMessageBox::critical(NULL,QString::fromStdString(facilityEngine->translateText("Internal error")),tr("The engine is forced to move, you can't copy with it"));
         return false;
     }
-    return listThread->newCopy(sources,destination);
+    const bool accepted=listThread->newCopy(sources,destination);
+    if(accepted)
+        emit transferOrderAdded(Ultracopier::Copy,sources,destination);
+    return accepted;
 }
 
 #ifdef ULTRACOPIER_PLUGIN_DEBUG
@@ -570,7 +576,10 @@ bool CopyEngine::newMove(const std::vector<std::string> &sources)
         ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Information,"Canceled by the user");
         return false;
     }
-    return listThread->newMove(sources,destination);
+    const bool accepted=listThread->newMove(sources,destination);
+    if(accepted)
+        emit transferOrderAdded(Ultracopier::Move,sources,destination);
+    return accepted;
 }
 
 bool CopyEngine::newMove(const std::vector<std::string> &sources,const std::string &destination)
@@ -582,7 +591,10 @@ bool CopyEngine::newMove(const std::vector<std::string> &sources,const std::stri
         QMessageBox::critical(NULL,QString::fromStdString(facilityEngine->translateText("Internal error")),tr("The engine is forced to copy, you can't move with it"));
         return false;
     }
-    return listThread->newMove(sources,destination);
+    const bool accepted=listThread->newMove(sources,destination);
+    if(accepted)
+        emit transferOrderAdded(Ultracopier::Move,sources,destination);
+    return accepted;
 }
 
 void CopyEngine::defaultDestinationFolderBrowse()

@@ -9,6 +9,7 @@
 
 #include "Core.h"
 #include "ThemesManager.h"
+#include "TransferHistoryManager.h"
 #include "cpp11addition.h"
 
 Core::Core(CopyEngineManager *copyEngineList)
@@ -626,6 +627,20 @@ void Core::actionInProgess(const Ultracopier::EngineActionInProgress &action)
                 index_sub_loop++;
             }
             copyList[index].orderId.clear();
+            if(TransferHistoryManager::transferHistoryManager!=nullptr && !copyList.at(index).historyEntryIds.empty())
+            {
+                const QString finalStatus=withError ? QStringLiteral("Completed with errors") : QStringLiteral("Completed");
+                const bool singleOrder=(copyList.at(index).historyEntryIds.size()==1);
+                for(const uint64_t &histId : copyList.at(index).historyEntryIds)
+                {
+                    TransferHistoryManager::transferHistoryManager->updateEntryStatus(
+                        histId,
+                        finalStatus,
+                        singleOrder ? copyList.at(index).numberOfFile : 0,
+                        singleOrder ? copyList.at(index).totalProgression : 0);
+                }
+                copyList[index].historyEntryIds.clear();
+            }
             copyList[index].haveError=false;// reported: a later order grouped here starts clean
             resetSpeedDetected(index);
         }
@@ -770,6 +785,8 @@ void Core::connectEngine(const unsigned int &index)
         ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Critical,"error at connect, the engine can not work correctly: "+std::to_string(index)+": "+std::to_string((uint64_t)sender())+" for syncReady()");
     if(!connect(currentCopyInstance.engine,&PluginInterface_CopyEngine::doneTime,					this,&Core::doneTime,Qt::QueuedConnection))
         ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Critical,"error at connect, the engine can not work correctly: "+std::to_string(index)+": "+std::to_string((uint64_t)sender())+" for doneTime()");
+    if(!connect(currentCopyInstance.engine,&PluginInterface_CopyEngine::transferOrderAdded,			this,&Core::transferOrderAdded,Qt::DirectConnection))
+        ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Critical,"error at connect, the engine can not work correctly: "+std::to_string(index)+": "+std::to_string((uint64_t)sender())+" for transferOrderAdded()");
 }
 
 void Core::connectInterfaceAndSync(const unsigned int &index)
@@ -790,6 +807,8 @@ void Core::connectInterfaceAndSync(const unsigned int &index)
         ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Critical,"error at connect, the interface can not work correctly: "+std::to_string(index)+": "+std::to_string((uint64_t)sender())+" for userAddFolder()");
     if(!connect(currentCopyInstance.interface,&PluginInterface_Themes::userAddFile,			currentCopyInstance.engine,&PluginInterface_CopyEngine::userAddFile))
         ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Critical,"error at connect, the interface can not work correctly: "+std::to_string(index)+": "+std::to_string((uint64_t)sender())+" for userAddFile()");
+    if(!connect(currentCopyInstance.interface,&PluginInterface_Themes::userAddFromHistory,		this,&Core::userAddFromHistory))
+        ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Critical,"error at connect, the interface can not work correctly: "+std::to_string(index)+": "+std::to_string((uint64_t)sender())+" for userAddFromHistory()");
     if(!connect(currentCopyInstance.interface,&PluginInterface_Themes::removeItems,			currentCopyInstance.engine,&PluginInterface_CopyEngine::removeItems))
         ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Critical,"error at connect, the interface can not work correctly: "+std::to_string(index)+": "+std::to_string((uint64_t)sender())+" for removeItems()");
     if(!connect(currentCopyInstance.interface,&PluginInterface_Themes::moveItemsOnTop,		currentCopyInstance.engine,&PluginInterface_CopyEngine::moveItemsOnTop))
@@ -1088,6 +1107,12 @@ void Core::copyInstanceCanceledByIndex(const unsigned int &index)
         index_sub_loop++;
     }
     currentCopyInstance.orderId.clear();
+    if(TransferHistoryManager::transferHistoryManager!=nullptr && !currentCopyInstance.historyEntryIds.empty())
+    {
+        for(const uint64_t &histId : currentCopyInstance.historyEntryIds)
+            TransferHistoryManager::transferHistoryManager->updateEntryStatus(histId,QStringLiteral("Canceled"));
+        currentCopyInstance.historyEntryIds.clear();
+    }
     copyList.erase(copyList.cbegin()+index);
     if(copyList.size()==0)
         forUpateInformation.stop();
@@ -1210,6 +1235,11 @@ void Core::getActionOnList(const std::vector<Ultracopier::ReturnActionOnCopyList
                 copyList[index].nextConditionalSync->start(ULTRACOPIER_TIME_LIST_UPDATE_MIN_MS-(int)copyList.at(index).lastConditionalSync.elapsed());
         }
         ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Notice,"start3");
+        for(const Ultracopier::ReturnActionOnCopyList &returnAction : actionList)
+        {
+            if(returnAction.type==Ultracopier::AddingItem)
+                copyList[index].numberOfFile++;
+        }
         //log to the file and compute the remaining time
         if(log.logTransfer() || copyList.at(index).remainingTimeAlgo==Ultracopier::RemainingTimeAlgo_Logarithmic)
         {
@@ -1370,4 +1400,68 @@ void Core::urlDropped(const std::vector<std::string> &urls)
     }
     else
         ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Warning,"unable to locate the copy engine sender");
+}
+
+void Core::transferOrderAdded(const Ultracopier::CopyMode &mode,const std::vector<std::string> &sources,const std::string &destination)
+{
+    if(TransferHistoryManager::transferHistoryManager==nullptr)
+        return;
+    const uint64_t histId=TransferHistoryManager::transferHistoryManager->addEntry(mode,sources,destination);
+    if(histId==0)
+        return;
+    const int index=indexCopySenderCopyEngine();
+    if(index!=-1)
+        copyList[static_cast<size_t>(index)].historyEntryIds.push_back(histId);
+}
+
+void Core::userAddFromHistory()
+{
+    const int index=indexCopySenderInterface();
+    if(index!=-1)
+        emit openHistoryForInstance(copyList.at(static_cast<size_t>(index)).id);
+    else
+        emit openHistoryForInstance(0);
+}
+
+void Core::startHistoryTransfer(const Ultracopier::CopyMode &mode,const std::vector<std::string> &sources,const std::string &destination,unsigned int targetInstanceId)
+{
+    if(sources.empty() || destination.empty())
+        return;
+
+    if(targetInstanceId!=0)
+    {
+        for(size_t index=0;index<copyList.size();index++)
+        {
+            if(copyList.at(index).id==targetInstanceId && !copyList.at(index).canceled)
+            {
+                if(copyList.at(index).ignoreMode || copyList.at(index).mode==mode)
+                {
+                    if(mode==Ultracopier::Copy)
+                        copyList.at(index).engine->newCopy(sources,destination);
+                    else
+                        copyList.at(index).engine->newMove(sources,destination);
+                    if(copyList.at(index).interface!=nullptr)
+                    {
+                        copyList.at(index).interface->show();
+                        copyList.at(index).interface->raise();
+                        copyList.at(index).interface->activateWindow();
+                    }
+                    return;
+                }
+                break;
+            }
+        }
+    }
+
+    const std::vector<std::string> protocols(sources.size(),"file");
+    if(openNewCopyEngineInstance(mode,false,protocols,"file")==-1)
+    {
+        ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Warning,"Unable to get a copy engine instance");
+        QMessageBox::critical(NULL,tr("Error"),tr("Unable to get a copy engine instance"));
+        return;
+    }
+    if(mode==Ultracopier::Copy)
+        copyList.back().engine->newCopy(sources,destination);
+    else
+        copyList.back().engine->newMove(sources,destination);
 }

@@ -65,6 +65,7 @@ class Core : public QObject
             uint64_t lastProgression;//store the real byte transfered, used in speed calculation
             std::vector<RunningTransfer> transferItemList;//full info of started item, to have wich progression to poll
             std::vector<uint32_t> orderId;//external order send via listener plugin
+            std::vector<uint64_t> historyEntryIds;//active transfer history entries associated with this window
             std::string folderListing;
             std::string collisionAction;
             std::string errorAction;
@@ -158,6 +159,7 @@ class Core : public QObject
          * instead of being silently dropped. */
         void copyRefused(const uint32_t & orderId) const;
         void askProductKey();
+        void openHistoryForInstance(unsigned int instanceId) const;
     public slots:
         /** \brief do copy with sources, but ask the destination */
         void newCopyWithoutDestination(const uint32_t &orderId,const std::vector<std::string> &protocolsUsedForTheSources,const std::vector<std::string> &sources);
@@ -177,6 +179,7 @@ class Core : public QObject
 
         bool startNewTransferOneUniqueCopyEngine();
         void changeToUltimate();
+        void startHistoryTransfer(const Ultracopier::CopyMode &mode,const std::vector<std::string> &sources,const std::string &destination,unsigned int targetInstanceId=0);
     private slots:
         /// \brief the log thread could not open its file: tell the user from the GUI thread
         void logError(const QString &message);
@@ -214,6 +217,8 @@ class Core : public QObject
 
         /// \brief used to drag and drop files
         void urlDropped(const std::vector<std::string> &urls);
+        void userAddFromHistory();
+        void transferOrderAdded(const Ultracopier::CopyMode &mode,const std::vector<std::string> &sources,const std::string &destination);
         /// \brief to rsync after a new interface connection
         void syncReady();
         void doneTime(const std::vector<std::pair<uint64_t,uint32_t> > &timeList);
