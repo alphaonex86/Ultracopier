@@ -202,6 +202,38 @@ void Core::newMove(const uint32_t &orderId,const std::vector<std::string> &proto
     newTransfer(Ultracopier::Move,orderId,protocolsUsedForTheSources,sources,protocolsUsedForTheDestination,destination);
 }
 
+void Core::newVerifiedMove(const std::vector<std::string> &sources,const std::string &destination)
+{
+    ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Notice,"start: "+stringimplode(sources,";")+", dest: "+destination);
+    if(sources.empty())
+        return;
+    std::vector<std::string> cleanSources=sources;
+    for(std::string &src : cleanSources)
+    {
+        while(src.size()>1 && (src.back()=='/' || src.back()=='\\')
+              && !(src.size()==3 && src[1]==':'))
+            src.pop_back();
+    }
+    const std::vector<std::string> protocols(cleanSources.size(),"file");
+    const std::string destProtocol=destination.empty() ? std::string() : std::string("file");
+    if(openNewCopyEngineInstance(Ultracopier::Copy,false,protocols,destProtocol)==-1)
+    {
+        ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Warning,"Unable to get a copy engine instance");
+        QMessageBox::critical(NULL,tr("Error"),tr("Unable to get a copy engine instance"));
+        return;
+    }
+    copyList.back().customModeLabel="Verified Move";
+    if(copyList.back().interface!=nullptr)
+        copyList.back().interface->setCustomModeLabel("Verified Move");
+    bool accepted=false;
+    if(destination.empty())
+        accepted=copyList.back().engine->newCopy(cleanSources);
+    else
+        accepted=copyList.back().engine->newCopy(cleanSources,destination);
+    if(accepted && copyList.back().interface!=nullptr)
+        copyList.back().interface->haveExternalOrder();
+}
+
 void Core::newMoveWithoutDestination(const uint32_t &orderId,const std::vector<std::string> &protocolsUsedForTheSources,const std::vector<std::string> &sources)
 {
     if(!transferIsSupported(Ultracopier::Move,orderId,protocolsUsedForTheSources,std::string()))
@@ -333,6 +365,8 @@ void Core::loadInterface()
             {
                 if(!copyList.at(index).ignoreMode)
                     copyList.at(index).interface->forceCopyMode(copyList.at(index).mode);
+                if(!copyList.at(index).customModeLabel.empty())
+                    copyList.at(index).interface->setCustomModeLabel(copyList.at(index).customModeLabel);
                 connectInterfaceAndSync(index);
                 index++;
             }

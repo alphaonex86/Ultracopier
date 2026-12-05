@@ -88,6 +88,8 @@ public:
     void setCopyType(const Ultracopier::CopyType &);
     /// \brief set the copyMove -> copy or move, to force in copy or move, else support both
     void forceCopyMode(const Ultracopier::CopyMode &);
+    /// \brief override displayed transfer mode label (e.g. "Verified Move")
+    void setCustomModeLabel(const std::string &label) override;
     /// \brief set if transfer list is exportable/importable
     void setTransferListOperation(const Ultracopier::TransferListOperation &transferListOperation);
     //edit the transfer list
@@ -206,6 +208,7 @@ private:
     bool m_havePause;
     QString lastFrom; ///< last non-empty From path, kept visible when no current file is being processed (small files finish faster than the UI tick)
     QString lastTo; ///< last non-empty To path, kept visible when no current file is being processed
+    QString customModeLabel; ///< optional custom mode display label (e.g. "Verified Move")
 
     static QIcon player_play,player_pause,tempExitIcon,editDelete,skinIcon,editFind,documentOpen,documentSave,listAdd;
     static bool iconLoaded;

@@ -65,6 +65,7 @@ class Core : public QObject
             uint64_t lastProgression;//store the real byte transfered, used in speed calculation
             std::vector<RunningTransfer> transferItemList;//full info of started item, to have wich progression to poll
             std::vector<uint32_t> orderId;//external order send via listener plugin
+            std::string customModeLabel;//optional custom display label (e.g. "Verified Move")
             std::string folderListing;
             std::string collisionAction;
             std::string errorAction;
@@ -168,6 +169,8 @@ class Core : public QObject
         void newMoveWithoutDestination(const uint32_t &orderId,const std::vector<std::string> &protocolsUsedForTheSources,const std::vector<std::string> &sources);
         /** \brief do move with sources and destination */
         void newMove(const uint32_t &orderId,const std::vector<std::string> &protocolsUsedForTheSources,const std::vector<std::string> &sources,const std::string &protocolsUsedForTheDestination,const std::string &destination);
+        /** \brief do verified move (copy without deleting sources, labeled "Verified Move") */
+        void newVerifiedMove(const std::vector<std::string> &sources,const std::string &destination);
         /** \brief open copy/move windows with specific engine */
         void addWindowCopyMove(const Ultracopier::CopyMode &mode,const std::string &name);
         /** \brief open transfer (copy+move) windows with specific engine */

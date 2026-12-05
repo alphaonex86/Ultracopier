@@ -284,6 +284,28 @@ void CliParser::cli(const std::vector<std::string> &ultracopierArguments, const 
             }
             return;
         }
+        else if(ultracopierArguments.at(1)=="VerifiedMove" || ultracopierArguments.at(1)=="vmv")
+        {
+            if(onlyCheck)
+                return;
+            std::vector<std::string> transferList=ultracopierArguments;
+            transferList.erase(transferList.cbegin());//app path
+            transferList.erase(transferList.cbegin());//command
+            for(std::string &path : transferList)
+                path=resolveFromCallerDirectory(ultracopierArguments.at(0),path);
+            if(transferList.back()=="?")
+            {
+                transferList.pop_back();
+                emit newVerifiedMove(transferList,std::string());
+            }
+            else
+            {
+                std::string destination=transferList.back();
+                transferList.pop_back();
+                emit newVerifiedMove(transferList,destination);
+            }
+            return;
+        }
         ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Warning,"Command line not understand");
         showHelp(ultracopierArguments,fromStart);
         return;
