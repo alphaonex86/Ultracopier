@@ -434,7 +434,8 @@ Update off). A case boots it headless when down (`[win11vm] dir`), cross-builds 
 MXE, deploys exe + DLLs, and runs its PowerShell driver as an `Interactive` scheduled task so injected
 keys reach the logged-on session. `vm.sh shot` grabs the guest screen as failure evidence.
 
-Case using it: `explorer_tabs_paste.py` (Ctrl+V lands in the ACTIVE Explorer tab, done by Ultracopier).
+Case using it: `explorer_tabs_paste.py` (Ctrl+V lands in the ACTIVE Explorer tab, done by Ultracopier). It runs in
+EVERY `all.py` run whatever `--backend` (~3 min when it has to boot the VM); without `[win11vm] dir` it prints SKIP.
 
 ---
 

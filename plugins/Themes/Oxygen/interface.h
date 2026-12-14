@@ -158,6 +158,7 @@ private slots:
     void alwaysOnTop_clickedSlot();
     void updateProgressionColorBar();
     void updateTitle();
+    void showSpeedText(const QString &text,const QString &titleText);
     void catchAction(QSystemTrayIcon::ActivationReason reason);
     void on_exportErrorToTransferList_clicked();
     void ad_ultimate_clicked(const QString& link);
@@ -206,6 +207,7 @@ private:
     bool m_havePause;
     QString lastFrom; ///< last non-empty From path, kept visible when no current file is being processed (small files finish faster than the UI tick)
     QString lastTo; ///< last non-empty To path, kept visible when no current file is being processed
+    QString titleSpeed; ///< speed or pause state shown in the title, empty when no transfer runs
 
     static QIcon player_play,player_pause,tempExitIcon,editDelete,skinIcon,editFind,documentOpen,documentSave,listAdd;
     static bool iconLoaded;
