@@ -252,7 +252,7 @@ base async/thread backend — **never** `#error`, never break the build. Concret
   there). Success markers: `compilation... done` per target and **absent** `plugins not created` /
   `application not created` (wine `make` output goes to `/dev/null` and intermediates are deleted, so judge
   by the produced `.exe`/`.dll` + those markers, not by grepping compile lines). **Do NOT run
-  `2-pre-send.sh` (uploads via `rsync … root@…`) or `sync.sh` (`git push origin`) autonomously** — those
+  `2-pre-send.sh` (uploads via `rsync … root@…`) or `1-update-translation.sh` (`git push origin` of the version tag) autonomously** — those
   publish; `3-compil-wineXP.sh` alone is enough to verify the XP build.
 
 ## Memory Safety & Verification (required after every change)
