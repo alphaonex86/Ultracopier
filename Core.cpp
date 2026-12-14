@@ -10,6 +10,10 @@
 #include "Core.h"
 #include "ThemesManager.h"
 #include "cpp11addition.h"
+#ifdef Q_OS_MACOS
+#include <CoreFoundation/CoreFoundation.h>
+#include <IOKit/pwr_mgt/IOPMLib.h>
+#endif
 
 Core::Core(CopyEngineManager *copyEngineList)
 {
@@ -26,10 +30,26 @@ Core::Core(CopyEngineManager *copyEngineList)
     #ifndef NOAUDIO
     audio=nullptr;
     #endif
+    #ifdef Q_OS_MACOS
+    macIdleSleepAssertionId=kIOPMNullAssertionID;
+    macSystemSleepAssertionId=kIOPMNullAssertionID;
+    #endif
 }
 
 Core::~Core()
 {
+    #ifdef Q_OS_MACOS
+    if(macIdleSleepAssertionId!=kIOPMNullAssertionID)
+    {
+        IOPMAssertionRelease(static_cast<IOPMAssertionID>(macIdleSleepAssertionId));
+        macIdleSleepAssertionId=kIOPMNullAssertionID;
+    }
+    if(macSystemSleepAssertionId!=kIOPMNullAssertionID)
+    {
+        IOPMAssertionRelease(static_cast<IOPMAssertionID>(macSystemSleepAssertionId));
+        macSystemSleepAssertionId=kIOPMNullAssertionID;
+    }
+    #endif
     unsigned int index=0;
     while(index<copyList.size())
     {
@@ -648,6 +668,9 @@ void Core::actionInProgess(const Ultracopier::EngineActionInProgress &action)
                 }
             }
         #endif
+        #ifdef Q_OS_MACOS
+        updateMacSleepAssertion();
+        #endif
     }
     else
         ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Warning,"unable to locate the interface sender");
@@ -674,6 +697,9 @@ void Core::isInPause(const bool &isPaused)
         copyList[index].isPaused=isPaused;
         if(copyList.at(index).interface!=NULL)
             copyList.at(index).interface->isInPause(isPaused);
+        #ifdef Q_OS_MACOS
+        updateMacSleepAssertion();
+        #endif
     }
 }
 
@@ -1091,6 +1117,9 @@ void Core::copyInstanceCanceledByIndex(const unsigned int &index)
     copyList.erase(copyList.cbegin()+index);
     if(copyList.size()==0)
         forUpateInformation.stop();
+    #ifdef Q_OS_MACOS
+    updateMacSleepAssertion();
+    #endif
     ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Notice,"copyList.size(): "+std::to_string(copyList.size()));
 }
 
@@ -1371,3 +1400,48 @@ void Core::urlDropped(const std::vector<std::string> &urls)
     else
         ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Warning,"unable to locate the copy engine sender");
 }
+
+#ifdef Q_OS_MACOS
+void Core::updateMacSleepAssertion()
+{
+    bool anyActive=false;
+    for(const CopyInstance &ci : copyList)
+    {
+        if(!ci.canceled && !ci.isPaused && ci.action!=Ultracopier::Idle)
+        {
+            anyActive=true;
+            break;
+        }
+    }
+
+    if(anyActive)
+    {
+        CFStringRef reason=CFSTR("Ultracopier file transfer in progress");
+        if(macIdleSleepAssertionId==kIOPMNullAssertionID)
+        {
+            IOPMAssertionID id=kIOPMNullAssertionID;
+            if(IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleSystemSleep,kIOPMAssertionLevelOn,reason,&id)==kIOReturnSuccess)
+                macIdleSleepAssertionId=static_cast<uint32_t>(id);
+        }
+        if(macSystemSleepAssertionId==kIOPMNullAssertionID)
+        {
+            IOPMAssertionID id=kIOPMNullAssertionID;
+            if(IOPMAssertionCreateWithName(kIOPMAssertionTypePreventSystemSleep,kIOPMAssertionLevelOn,reason,&id)==kIOReturnSuccess)
+                macSystemSleepAssertionId=static_cast<uint32_t>(id);
+        }
+    }
+    else
+    {
+        if(macIdleSleepAssertionId!=kIOPMNullAssertionID)
+        {
+            IOPMAssertionRelease(static_cast<IOPMAssertionID>(macIdleSleepAssertionId));
+            macIdleSleepAssertionId=kIOPMNullAssertionID;
+        }
+        if(macSystemSleepAssertionId!=kIOPMNullAssertionID)
+        {
+            IOPMAssertionRelease(static_cast<IOPMAssertionID>(macSystemSleepAssertionId));
+            macSystemSleepAssertionId=kIOPMNullAssertionID;
+        }
+    }
+}
+#endif

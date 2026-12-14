@@ -147,6 +147,11 @@ class Core : public QObject
         #endif
 
         static uint8_t fileCatNumber(uint64_t size);
+        #ifdef Q_OS_MACOS
+        uint32_t macIdleSleepAssertionId;
+        uint32_t macSystemSleepAssertionId;
+        void updateMacSleepAssertion();
+        #endif
     signals:
         void copyFinished(const uint32_t & orderId,bool withError) const;
         void copyCanceled(const uint32_t & orderId) const;

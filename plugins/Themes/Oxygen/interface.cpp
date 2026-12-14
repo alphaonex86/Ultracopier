@@ -9,9 +9,11 @@
 #include <QRect>
 #include <QPainter>
 #include <QDebug>
+#include <algorithm>
 #include <cmath>
 #include <chrono>
 #include <ctime>
+#include <limits>
 #include <QDesktopServices>
 #ifdef Q_OS_WIN
     #ifndef NOMINMAX
@@ -134,6 +136,7 @@ Themes::Themes(const bool &alwaysOnTop,
     uiOptions->SliderSpeed->setVisible(false);
     uiOptions->label_SpeedMaxValue->setVisible(false);
     uiOptions->comboBox_copyEnd->setCurrentIndex(comboBox_copyEnd);
+    ui->currentSpeed->setText(QString::fromStdString(facilityEngine->speedToString(0)));
     speedWithProgressBar_toggled(speedWithProgressBar);
     showDualProgression_toggled(showDualProgression);
     QPixmap pixmap(75,20);
@@ -544,6 +547,10 @@ stat = status_stopped;
                 // Reset the cached From/To labels so the next transfer starts fresh.
                 lastFrom.clear();
                 lastTo.clear();
+                lastSpeedText.clear();
+                ui->progressBarCurrentSpeed->setValue(0);
+                ui->currentSpeed->setText(QString::fromStdString(facilityEngine->speedToString(0)));
+                updateTitle();
             }
         break;
         default:
@@ -591,21 +598,23 @@ void Themes::newFolderListing(const std::string &path)
 
 void Themes::detectedSpeed(const uint64_t &speed)//in byte per seconds
 {
+    const QString speedStr=QString::fromStdString(facilityEngine->speedToString((double)speed));
+    lastSpeedText=(speed>0) ? speedStr : QString();
+    ui->currentSpeed->setText(speedStr);
     if(uiOptions->speedWithProgressBar->isChecked())
     {
-        quint64 tempSpeed=speed;
-        if(tempSpeed>999999999)
-            tempSpeed=999999999;
-        if(tempSpeed>(quint64)ui->progressBarCurrentSpeed->maximum())
-        {
-            //ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Notice,"set max speed to: "+std::to_string(tempSpeed));
-            ui->progressBarCurrentSpeed->setMaximum((int)tempSpeed);
-        }
-        ui->progressBarCurrentSpeed->setValue((int)tempSpeed);
-        ui->progressBarCurrentSpeed->setFormat(QString::fromStdString(facilityEngine->speedToString((double)speed)));
+        // Scale in KiB/s to avoid the 32-bit ~1 GB/s clamp on fast SSD <-> SSD transfers
+        uint64_t scaledSpeed=(speed>0) ? std::max<uint64_t>(1,speed/1024) : 0;
+        if(scaledSpeed>static_cast<uint64_t>(std::numeric_limits<int>::max()))
+            scaledSpeed=static_cast<uint64_t>(std::numeric_limits<int>::max());
+        const int barValue=static_cast<int>(scaledSpeed);
+        if(barValue>ui->progressBarCurrentSpeed->maximum())
+            ui->progressBarCurrentSpeed->setMaximum(barValue);
+        ui->progressBarCurrentSpeed->setValue(barValue);
+        ui->progressBarCurrentSpeed->setFormat(speedStr);
     }
-    else
-        ui->currentSpeed->setText(QString::fromStdString(facilityEngine->speedToString((double)speed)));
+    if(uiOptions->showProgressionInTheTitle->isChecked())
+        updateTitle();
 }
 
 void Themes::remainingTime(const int &remainingSeconds)
@@ -751,7 +760,14 @@ void Themes::isInPause(const bool &isInPause)
     ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Notice,"isInPause: "+std::to_string(isInPause));
     //resume in auto the pause
     storeIsInPause=isInPause;
+    if(storeIsInPause)
+    {
+        lastSpeedText.clear();
+        ui->currentSpeed->setText(tr("Paused"));
+        ui->progressBarCurrentSpeed->setValue(0);
+    }
     updatePause();
+    updateTitle();
 }
 
 /// \brief set have pause
@@ -952,7 +968,13 @@ void Themes::speedWithProgressBar_toggled(bool checked)
 {
     ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Notice,"start");
     ui->progressBarCurrentSpeed->setVisible(checked);
+#ifdef Q_OS_MACOS
+    // QMacStyle ignores QProgressBar::setFormat() text; keep the numeric QLabel always visible
+    ui->currentSpeed->setVisible(true);
+    ui->currentSpeed->setSizePolicy(checked ? QSizePolicy::Preferred : QSizePolicy::Expanding, QSizePolicy::Preferred);
+#else
     ui->currentSpeed->setVisible(!checked);
+#endif
 }
 
 void Themes::showDualProgression_toggled(bool checked)
@@ -1572,14 +1594,19 @@ void Themes::updateTitle()
 {
     if(uiOptions->showProgressionInTheTitle->isChecked() && totalSize>0)
     {
+        QString speedSuffix;
+        if(storeIsInPause)
+            speedSuffix=QStringLiteral(" (")+tr("Paused")+QStringLiteral(")");
+        else if(!lastSpeedText.isEmpty())
+            speedSuffix=QStringLiteral(" (")+lastSpeedText+QStringLiteral(")");
         if(!modeIsForced)
-            this->setWindowTitle(tr("%1 %2% of %3").arg(QString::fromStdString(facilityEngine->translateText("Transfer"))).arg((currentSize*100)/totalSize).arg(QString::fromStdString(facilityEngine->sizeToString((double)totalSize)))+QStringLiteral(" - ")+QString::fromStdString(facilityEngine->softwareName()));
+            this->setWindowTitle(tr("%1 %2% of %3").arg(QString::fromStdString(facilityEngine->translateText("Transfer"))).arg((currentSize*100)/totalSize).arg(QString::fromStdString(facilityEngine->sizeToString((double)totalSize)))+speedSuffix+QStringLiteral(" - ")+QString::fromStdString(facilityEngine->softwareName()));
         else
         {
             if(mode==Ultracopier::Copy)
-                this->setWindowTitle(tr("%1 %2% of %3").arg(QString::fromStdString(facilityEngine->translateText("Copy"))).arg((currentSize*100)/totalSize).arg(QString::fromStdString(facilityEngine->sizeToString((double)totalSize)))+QStringLiteral(" - ")+QString::fromStdString(facilityEngine->softwareName()));
+                this->setWindowTitle(tr("%1 %2% of %3").arg(QString::fromStdString(facilityEngine->translateText("Copy"))).arg((currentSize*100)/totalSize).arg(QString::fromStdString(facilityEngine->sizeToString((double)totalSize)))+speedSuffix+QStringLiteral(" - ")+QString::fromStdString(facilityEngine->softwareName()));
             else
-                this->setWindowTitle(tr("%1 %2% of %3").arg(QString::fromStdString(facilityEngine->translateText("Move"))).arg((currentSize*100)/totalSize).arg(QString::fromStdString(facilityEngine->sizeToString((double)totalSize)))+QStringLiteral(" - ")+QString::fromStdString(facilityEngine->softwareName()));
+                this->setWindowTitle(tr("%1 %2% of %3").arg(QString::fromStdString(facilityEngine->translateText("Move"))).arg((currentSize*100)/totalSize).arg(QString::fromStdString(facilityEngine->sizeToString((double)totalSize)))+speedSuffix+QStringLiteral(" - ")+QString::fromStdString(facilityEngine->softwareName()));
         }
     }
     else
