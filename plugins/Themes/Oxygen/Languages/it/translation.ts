@@ -4,67 +4,65 @@
 <context>
     <name>Themes</name>
     <message>
-        <location filename="../../interface.cpp" line="359"/>
-        <location filename="../../interface.cpp" line="365"/>
+        <location filename="../../interface.cpp" line="361"/>
+        <location filename="../../interface.cpp" line="367"/>
         <source>Buy the Ultimate version to fund development</source>
         <translation>Acquista versione Ultimate per finanziare lo sviluppo</translation>
     </message>
     <message>
-        <location filename="../../interface.cpp" line="363"/>
+        <location filename="../../interface.cpp" line="365"/>
         <source>Ultimate version have more performance via OS native copy</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../interface.cpp" line="370"/>
+        <location filename="../../interface.cpp" line="372"/>
         <source>Register your key</source>
         <translation>Registrate la vostra chiave</translation>
     </message>
     <message>
-        <location filename="../../interface.cpp" line="470"/>
+        <location filename="../../interface.cpp" line="472"/>
         <source>File %1/%2, size: %3/%4</source>
         <translation>File %1/%2, dimensione: %3/%4</translation>
     </message>
     <message>
-        <location filename="../../interface.cpp" line="730"/>
+        <location filename="../../interface.cpp" line="736"/>
         <source>Copy list</source>
         <translation>Lista di copia</translation>
     </message>
     <message>
-        <location filename="../../interface.cpp" line="732"/>
+        <location filename="../../interface.cpp" line="738"/>
         <source>Move list</source>
         <translation>Lista di spostamento</translation>
     </message>
     <message>
-        <location filename="../../interface.cpp" line="1198"/>
+        <location filename="../../interface.cpp" line="1219"/>
         <source>Don&apos;t close if errors are found</source>
         <translation>Non chiudere se vengono rilevati errori</translation>
     </message>
     <message>
-        <location filename="../../interface.cpp" line="1199"/>
+        <location filename="../../interface.cpp" line="1220"/>
         <source>Never close</source>
         <translation>Non chiudere mai</translation>
     </message>
     <message>
-        <location filename="../../interface.cpp" line="1200"/>
+        <location filename="../../interface.cpp" line="1221"/>
         <source>Always close</source>
         <translation>Chiudi sempre</translation>
     </message>
     <message>
-        <location filename="../../interface.cpp" line="1202"/>
+        <location filename="../../interface.cpp" line="1223"/>
         <source>File Name, 0KB</source>
         <translation>Nome file, 0KB</translation>
     </message>
     <message>
-        <location filename="../../interface.cpp" line="1477"/>
-        <location filename="../../interface.cpp" line="1489"/>
-        <location filename="../../interface.cpp" line="1501"/>
+        <location filename="../../interface.cpp" line="1498"/>
+        <location filename="../../interface.cpp" line="1510"/>
+        <location filename="../../interface.cpp" line="1522"/>
         <source>Select a color</source>
         <translation>Seleziona colore</translation>
     </message>
     <message>
-        <location filename="../../interface.cpp" line="1576"/>
-        <location filename="../../interface.cpp" line="1580"/>
-        <location filename="../../interface.cpp" line="1582"/>
+        <location filename="../../interface.cpp" line="1597"/>
         <source>%1 %2% of %3</source>
         <translation>%1 %2% di %3</translation>
     </message>
