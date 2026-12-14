@@ -2179,67 +2179,65 @@ Error:%2</source>
 <context>
     <name>Themes</name>
     <message>
-        <location filename="../../Themes/Oxygen/interface.cpp" line="359"/>
-        <location filename="../../Themes/Oxygen/interface.cpp" line="365"/>
+        <location filename="../../Themes/Oxygen/interface.cpp" line="361"/>
+        <location filename="../../Themes/Oxygen/interface.cpp" line="367"/>
         <source>Buy the Ultimate version to fund development</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../Themes/Oxygen/interface.cpp" line="363"/>
+        <location filename="../../Themes/Oxygen/interface.cpp" line="365"/>
         <source>Ultimate version have more performance via OS native copy</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../Themes/Oxygen/interface.cpp" line="370"/>
+        <location filename="../../Themes/Oxygen/interface.cpp" line="372"/>
         <source>Register your key</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../Themes/Oxygen/interface.cpp" line="470"/>
+        <location filename="../../Themes/Oxygen/interface.cpp" line="472"/>
         <source>File %1/%2, size: %3/%4</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../Themes/Oxygen/interface.cpp" line="730"/>
+        <location filename="../../Themes/Oxygen/interface.cpp" line="736"/>
         <source>Copy list</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../Themes/Oxygen/interface.cpp" line="732"/>
+        <location filename="../../Themes/Oxygen/interface.cpp" line="738"/>
         <source>Move list</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../Themes/Oxygen/interface.cpp" line="1198"/>
+        <location filename="../../Themes/Oxygen/interface.cpp" line="1219"/>
         <source>Don&apos;t close if errors are found</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../Themes/Oxygen/interface.cpp" line="1199"/>
+        <location filename="../../Themes/Oxygen/interface.cpp" line="1220"/>
         <source>Never close</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../Themes/Oxygen/interface.cpp" line="1200"/>
+        <location filename="../../Themes/Oxygen/interface.cpp" line="1221"/>
         <source>Always close</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../Themes/Oxygen/interface.cpp" line="1202"/>
+        <location filename="../../Themes/Oxygen/interface.cpp" line="1223"/>
         <source>File Name, 0KB</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../Themes/Oxygen/interface.cpp" line="1477"/>
-        <location filename="../../Themes/Oxygen/interface.cpp" line="1489"/>
-        <location filename="../../Themes/Oxygen/interface.cpp" line="1501"/>
+        <location filename="../../Themes/Oxygen/interface.cpp" line="1498"/>
+        <location filename="../../Themes/Oxygen/interface.cpp" line="1510"/>
+        <location filename="../../Themes/Oxygen/interface.cpp" line="1522"/>
         <source>Select a color</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../Themes/Oxygen/interface.cpp" line="1576"/>
-        <location filename="../../Themes/Oxygen/interface.cpp" line="1580"/>
-        <location filename="../../Themes/Oxygen/interface.cpp" line="1582"/>
+        <location filename="../../Themes/Oxygen/interface.cpp" line="1597"/>
         <source>%1 %2% of %3</source>
         <translation type="unfinished"></translation>
     </message>

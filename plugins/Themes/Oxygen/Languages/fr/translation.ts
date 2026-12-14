@@ -4,7 +4,7 @@
 <context>
     <name>Themes</name>
     <message>
-        <location filename="../../interface.cpp" line="+359"/>
+        <location filename="../../interface.cpp" line="+361"/>
         <location line="+6"/>
         <source>Buy the Ultimate version to fund development</source>
         <translation>Achetez la version Ultimate pour financer le développement</translation>
@@ -25,7 +25,7 @@
         <translation>Fichier %1/%2, taille: %3/%4</translation>
     </message>
     <message>
-        <location line="+260"/>
+        <location line="+264"/>
         <source>Copy list</source>
         <translation>Liste de copies</translation>
     </message>
@@ -35,7 +35,7 @@
         <translation>Liste de déplacements</translation>
     </message>
     <message>
-        <location line="+466"/>
+        <location line="+481"/>
         <source>Don&apos;t close if errors are found</source>
         <translation>Garder ouvert s&apos;il y a des erreurs</translation>
     </message>
@@ -63,8 +63,6 @@
     </message>
     <message>
         <location line="+75"/>
-        <location line="+4"/>
-        <location line="+2"/>
         <source>%1 %2% of %3</source>
         <translation>%1 de %2% de %3</translation>
     </message>

@@ -4,7 +4,7 @@
 <context>
     <name>Themes</name>
     <message>
-        <location filename="../../interface.cpp" line="+359"/>
+        <location filename="../../interface.cpp" line="+361"/>
         <location line="+6"/>
         <source>Buy the Ultimate version to fund development</source>
         <translation type="unfinished">개발 지원을 위해 Ultimate 버전 구입</translation>
@@ -25,7 +25,7 @@
         <translation type="unfinished">%1/%2 파일, 크기: %3/%4</translation>
     </message>
     <message>
-        <location line="+260"/>
+        <location line="+264"/>
         <source>Copy list</source>
         <translation type="unfinished">복사 목록</translation>
     </message>
@@ -35,7 +35,7 @@
         <translation type="unfinished">이동 목록</translation>
     </message>
     <message>
-        <location line="+466"/>
+        <location line="+481"/>
         <source>Don&apos;t close if errors are found</source>
         <translation type="unfinished">오류가 발견될 경우 닫지 않음</translation>
     </message>
@@ -63,8 +63,6 @@
     </message>
     <message>
         <location line="+75"/>
-        <location line="+4"/>
-        <location line="+2"/>
         <source>%1 %2% of %3</source>
         <translation type="unfinished">%1: %3 중 %2%</translation>
     </message>

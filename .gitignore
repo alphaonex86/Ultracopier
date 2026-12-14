@@ -44,7 +44,7 @@ Makefile*
 *build-*
 
 # Qt translations
-#*.qm -> enable to easy compilation
+*.qm
 
 # Qt unit tests
 target_wrapper.*
@@ -67,3 +67,12 @@ winlane_stage/
 
 # Python
 __pycache__/
+
+# Local build and dev artifacts
+build/
+*Qt5-Debug/
+*Desktop-Debug*/
+.qmake.stash
+/ultracopier
+/opencode.json
+/plugins-alternative/CopyEngine/Rsync/
