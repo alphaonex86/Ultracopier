@@ -9,6 +9,8 @@
 #include <QRect>
 #include <QPainter>
 #include <QDebug>
+#include <algorithm>
+#include <climits>
 #include <cmath>
 #include <chrono>
 #include <ctime>
@@ -506,6 +508,8 @@ void Themes::actionInProgess(const Ultracopier::EngineActionInProgress &action)
             // repaint forever after the copy is done. Restore it to a determinate, complete state.
             ui->progressBar_file->setRange(0,65535);
             ui->progressBar_file->setValue(65535);
+            ui->progressBarCurrentSpeed->setValue(0);
+            showSpeedText(QString::fromStdString(facilityEngine->speedToString(0)),QString());
             if(haveStarted && transferModel.rowCount()<=0)
             {
                 if(shutdown && ui->shutdown->isChecked())
@@ -591,21 +595,23 @@ void Themes::newFolderListing(const std::string &path)
 
 void Themes::detectedSpeed(const uint64_t &speed)//in byte per seconds
 {
-    if(uiOptions->speedWithProgressBar->isChecked())
-    {
-        quint64 tempSpeed=speed;
-        if(tempSpeed>999999999)
-            tempSpeed=999999999;
-        if(tempSpeed>(quint64)ui->progressBarCurrentSpeed->maximum())
-        {
-            //ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Notice,"set max speed to: "+std::to_string(tempSpeed));
-            ui->progressBarCurrentSpeed->setMaximum((int)tempSpeed);
-        }
-        ui->progressBarCurrentSpeed->setValue((int)tempSpeed);
-        ui->progressBarCurrentSpeed->setFormat(QString::fromStdString(facilityEngine->speedToString((double)speed)));
-    }
-    else
-        ui->currentSpeed->setText(QString::fromStdString(facilityEngine->speedToString((double)speed)));
+    //the bar is in KiB/s: in byte per seconds its int range is full at 2GB/s
+    const int barSpeed=(int)std::min<uint64_t>(speed/1024,INT_MAX);
+    if(barSpeed>ui->progressBarCurrentSpeed->maximum())
+        ui->progressBarCurrentSpeed->setMaximum(barSpeed);
+    ui->progressBarCurrentSpeed->setValue(barSpeed);
+    const QString text=QString::fromStdString(facilityEngine->speedToString((double)speed));
+    showSpeedText(text,text);
+}
+
+/// \param titleText what the title shows after the progression, empty for nothing
+void Themes::showSpeedText(const QString &text,const QString &titleText)
+{
+    ui->progressBarCurrentSpeed->setFormat(text);
+    ui->currentSpeed->setText(text);
+    titleSpeed=titleText;
+    if(uiOptions->showProgressionInTheTitle->isChecked())
+        updateTitle();
 }
 
 void Themes::remainingTime(const int &remainingSeconds)
@@ -750,6 +756,15 @@ void Themes::isInPause(const bool &isInPause)
 {
     ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Notice,"isInPause: "+std::to_string(isInPause));
     //resume in auto the pause
+    if(isInPause)
+    {
+        //the engine reports no speed while paused, the last one would stay displayed
+        const QString paused=QString::fromStdString(facilityEngine->translateText("Pause"));
+        ui->progressBarCurrentSpeed->setValue(0);
+        showSpeedText(paused,paused);
+    }
+    else if(storeIsInPause)
+        showSpeedText(QString::fromStdString(facilityEngine->speedToString(0)),QString());
     storeIsInPause=isInPause;
     updatePause();
 }
@@ -952,7 +967,13 @@ void Themes::speedWithProgressBar_toggled(bool checked)
 {
     ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Notice,"start");
     ui->progressBarCurrentSpeed->setVisible(checked);
+    #ifdef Q_OS_MAC
+    //QMacStyle never draws the text of a QProgressBar: keep the label next to the bar
+    ui->currentSpeed->setVisible(true);
+    ui->currentSpeed->setSizePolicy(checked?QSizePolicy::Preferred:QSizePolicy::Expanding,QSizePolicy::Preferred);
+    #else
     ui->currentSpeed->setVisible(!checked);
+    #endif
 }
 
 void Themes::showDualProgression_toggled(bool checked)
@@ -1570,30 +1591,14 @@ void Themes::updateProgressionColorBar()
 
 void Themes::updateTitle()
 {
+    QString title=QString::fromStdString(facilityEngine->translateText(!modeIsForced?"Transfer":(mode==Ultracopier::Copy?"Copy":"Move")));
     if(uiOptions->showProgressionInTheTitle->isChecked() && totalSize>0)
     {
-        if(!modeIsForced)
-            this->setWindowTitle(tr("%1 %2% of %3").arg(QString::fromStdString(facilityEngine->translateText("Transfer"))).arg((currentSize*100)/totalSize).arg(QString::fromStdString(facilityEngine->sizeToString((double)totalSize)))+QStringLiteral(" - ")+QString::fromStdString(facilityEngine->softwareName()));
-        else
-        {
-            if(mode==Ultracopier::Copy)
-                this->setWindowTitle(tr("%1 %2% of %3").arg(QString::fromStdString(facilityEngine->translateText("Copy"))).arg((currentSize*100)/totalSize).arg(QString::fromStdString(facilityEngine->sizeToString((double)totalSize)))+QStringLiteral(" - ")+QString::fromStdString(facilityEngine->softwareName()));
-            else
-                this->setWindowTitle(tr("%1 %2% of %3").arg(QString::fromStdString(facilityEngine->translateText("Move"))).arg((currentSize*100)/totalSize).arg(QString::fromStdString(facilityEngine->sizeToString((double)totalSize)))+QStringLiteral(" - ")+QString::fromStdString(facilityEngine->softwareName()));
-        }
+        title=tr("%1 %2% of %3").arg(title).arg((currentSize*100)/totalSize).arg(QString::fromStdString(facilityEngine->sizeToString((double)totalSize)));
+        if(!titleSpeed.isEmpty())
+            title+=QStringLiteral(" (")+titleSpeed+QStringLiteral(")");
     }
-    else
-    {
-        if(!modeIsForced)
-            this->setWindowTitle(QStringLiteral("%1").arg(QString::fromStdString(facilityEngine->translateText("Transfer")))+QStringLiteral(" - ")+QString::fromStdString(facilityEngine->softwareName()));
-        else
-        {
-            if(mode==Ultracopier::Copy)
-                this->setWindowTitle(QStringLiteral("%1").arg(QString::fromStdString(facilityEngine->translateText("Copy")))+QStringLiteral(" - ")+QString::fromStdString(facilityEngine->softwareName()));
-            else
-                this->setWindowTitle(QStringLiteral("%1").arg(QString::fromStdString(facilityEngine->translateText("Move")))+QStringLiteral(" - ")+QString::fromStdString(facilityEngine->softwareName()));
-        }
-    }
+    this->setWindowTitle(title+QStringLiteral(" - ")+QString::fromStdString(facilityEngine->softwareName()));
 }
 
 /** \brief Create progessive icon
