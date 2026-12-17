@@ -169,6 +169,8 @@ class PluginInterface_CopyEngine : public QObject
         //for the extra logging
         void rmPath(const std::string &path) const;
         void mkPath(const std::string &path) const;
+        //notify core when a top-level copy/move order is accepted (used for transfer history)
+        void transferOrderAdded(const Ultracopier::CopyMode &mode,const std::vector<std::string> &sources,const std::string &destination) const;
 };
 
 /// \brief To define the interface for the factory to do copy engine instance

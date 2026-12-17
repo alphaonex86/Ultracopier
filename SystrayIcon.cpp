@@ -33,6 +33,7 @@ SystrayIcon::SystrayIcon(QObject * parent) :
     actionSaveBugReport		= new QAction(this);
     #endif
     actionMenuQuit		= new QAction(this);
+    actionHistory		= new QAction(this);
     actionOptions		= new QAction(this);
     actionProductKey    = new QAction(this);
     //actionTransfer		= new QAction(this);
@@ -62,6 +63,7 @@ SystrayIcon::SystrayIcon(QObject * parent) :
     connect(actionMenuQuit,		&QAction::triggered,					this,	&SystrayIcon::hide);
     connect(actionMenuQuit,		&QAction::triggered,					this,	&SystrayIcon::quit);
     connect(actionMenuAbout,	&QAction::triggered,					this,	&SystrayIcon::showHelp);
+    connect(actionHistory,		&QAction::triggered,					this,	&SystrayIcon::showHistory);
     connect(actionOptions,		&QAction::triggered,					this,	&SystrayIcon::showOptions);
     connect(actionProductKey,	&QAction::triggered,					this,	&SystrayIcon::showProductKey);
     connect(this,			&SystrayIcon::activated,                    this,	&SystrayIcon::CatchAction);
@@ -75,6 +77,7 @@ SystrayIcon::SystrayIcon(QObject * parent) :
     connect(ThemesManager::themesManager,			&ThemesManager::theThemeIsReloaded,             this,	&SystrayIcon::updateCurrentTheme, Qt::QueuedConnection);
     connect(LanguagesManager::languagesManager,	&LanguagesManager::newLanguageLoaded,			this,	&SystrayIcon::retranslateTheUI, Qt::QueuedConnection);
 
+    systrayMenu->addAction(actionHistory);
     systrayMenu->addAction(actionOptions);
     systrayMenu->addAction(actionMenuAbout);
     #ifdef ULTRACOPIER_DEBUG
@@ -84,7 +87,7 @@ SystrayIcon::SystrayIcon(QObject * parent) :
         systrayMenu->addAction(actionProductKey);
     systrayMenu->addAction(actionMenuQuit);
     #ifndef Q_OS_MAC
-    systrayMenu->insertSeparator(actionOptions);
+    systrayMenu->insertSeparator(actionHistory);
     #endif
     retranslateTheUI();
     updateSystrayIcon();
@@ -115,6 +118,7 @@ SystrayIcon::~SystrayIcon()
     delete actionSaveBugReport;
     #endif
     delete actionMenuAbout;
+    delete actionHistory;
     delete actionOptions;
     delete actionProductKey;
     delete systrayMenu;
@@ -449,6 +453,7 @@ void SystrayIcon::retranslateTheUI()
     actionSaveBugReport->setText(tr("&Save bug report"));
     #endif
     actionMenuQuit		->setText(tr("&Quit"));
+    actionHistory		->setText(tr("Transfer &history..."));
     actionOptions		->setText(tr("&Options"));
     actionProductKey		->setText(tr("&Register product key"));
     reloadEngineList();
@@ -501,7 +506,7 @@ void SystrayIcon::addEngineAction(const QString &name, const QIcon &icon, const 
     copyMenu->addAction(copy);
     #else
     actions.push_back(copy);
-    systrayMenu->insertAction(actionOptions, copy);
+    systrayMenu->insertAction(actionHistory, copy);
     #endif
 }
 
@@ -517,7 +522,7 @@ void SystrayIcon::reloadEngineList()
     copyMenu=new QMenu();
     copyMenu		->setTitle(tr("A&dd copy/moving"));
     copyMenu->setIcon(IconAdd);
-    systrayMenu->insertMenu(actionOptions,copyMenu);
+    systrayMenu->insertMenu(actionHistory,copyMenu);
     copyMenu->setEnabled(true);
     if(engineEntryList.size()==0)
     {

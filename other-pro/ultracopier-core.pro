@@ -337,7 +337,9 @@ HEADERS += $$PWD/../ResourcesManager.h \
     $$PWD/../OSSpecific.h \
     $$PWD/../cpp11addition.h \
     $$PWD/../InternetUpdater.h \
-    $$PWD/../ProductKey.h
+    $$PWD/../ProductKey.h \
+    $$PWD/../TransferHistoryManager.h \
+    $$PWD/../TransferHistoryDialog.h
 SOURCES += $$PWD/../ThemesManager.cpp \
     $$PWD/../ResourcesManager.cpp \
     $$PWD/../main.cpp \
@@ -374,7 +376,9 @@ SOURCES += $$PWD/../ThemesManager.cpp \
     $$PWD/../DebugModel.cpp \
     $$PWD/../InternetUpdater.cpp \
     $$PWD/../cpp11additionstringtointcpp.cpp \
-    $$PWD/../ProductKey.cpp
+    $$PWD/../ProductKey.cpp \
+    $$PWD/../TransferHistoryManager.cpp \
+    $$PWD/../TransferHistoryDialog.cpp
 INCLUDEPATH += \
     $$PWD/../lib/qt-tar-xz/
 

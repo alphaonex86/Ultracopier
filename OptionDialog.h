@@ -11,6 +11,10 @@
 #include <QDialog>
 #include <QAbstractButton>
 #include <QTreeWidgetItem>
+class QCheckBox;
+class QSpinBox;
+class QLineEdit;
+class QWidget;
 #ifndef NOAUDIO
 #include <QBuffer>
 #endif
@@ -92,6 +96,9 @@ private slots:
     void on_playSound_clicked();
     #endif
     void on_Style_currentIndexChanged(int index);
+    void historyEnabledToggled(bool checked);
+    void historyMaxEntriesChanged(int value);
+    void historyClearClicked();
 
 private:
     bool quit;
@@ -123,6 +130,11 @@ private:
     QTreeWidgetItem * treeWidgetItem;
     OSSpecific *oSSpecific;
     bool allPluginsIsLoaded;
+    QTreeWidgetItem *historyTreeItem;
+    QWidget *historyOptionsPage;
+    QCheckBox *historyEnabledCheck;
+    QSpinBox *historyMaxEntriesSpin;
+    QLineEdit *historyStoragePathEdit;
     #ifndef NOAUDIO
     QByteArray data;
     QBuffer buffer;
@@ -132,6 +144,7 @@ public slots:
     void newClientList(const std::vector<std::string> &clientsList);
 signals:
     void previouslyPluginAdded(const PluginsAvailable &plugin) const;
+    void showHistoryRequested() const;
 };
 
 #endif // OPTIONDIALOG_H

@@ -98,6 +98,7 @@ EventDispatcher::EventDispatcher()
     #endif
     copyMoveEventIdIndex=0;
     backgroundIcon=NULL;
+    historyDialog=NULL;
     stopIt=false;
 
 
@@ -211,6 +212,11 @@ EventDispatcher::~EventDispatcher()
         delete backgroundIcon;
         backgroundIcon=NULL;
     }
+    if(historyDialog!=NULL)
+    {
+        delete historyDialog;
+        historyDialog=NULL;
+    }
     if(copyServer!=NULL)
     {
         delete copyServer;
@@ -284,6 +290,24 @@ void EventDispatcher::initFunction()
     }
     localListener.listenServer();
     //load the systray icon
+    if(historyDialog==NULL)
+    {
+        historyDialog=new TransferHistoryDialog();
+        if(!connect(historyDialog, &TransferHistoryDialog::startTransferFromHistory, core, &Core::startHistoryTransfer, Qt::DirectConnection))
+        {
+            std::cerr << "connect error at " << __FILE__ << ":" << std::to_string(__LINE__) << std::endl;
+            abort();
+        }
+        if(!connect(core, &Core::openHistoryForInstance, historyDialog, &TransferHistoryDialog::showHistory, Qt::DirectConnection))
+        {
+            std::cerr << "connect error at " << __FILE__ << ":" << std::to_string(__LINE__) << std::endl;
+            abort();
+        }
+        connect(&optionDialog, &OptionDialog::showHistoryRequested, historyDialog, [this]() {
+            if(historyDialog!=NULL)
+                historyDialog->showHistory(0);
+        });
+    }
     if(backgroundIcon==NULL)
     {
         backgroundIcon=new SystrayIcon();
@@ -295,6 +319,10 @@ void EventDispatcher::initFunction()
             std::cerr << "connect error at " << __FILE__ << ":" << std::to_string(__LINE__) << std::endl;
             abort();
         }
+        connect(backgroundIcon, &SystrayIcon::showHistory, historyDialog, [this]() {
+            if(historyDialog!=NULL)
+                historyDialog->showHistory(0);
+        });
         //show option is for OptionEngine object
         if(!connect(backgroundIcon,	&SystrayIcon::showOptions,					&optionDialog,	&OptionDialog::show,Qt::DirectConnection))
         {
