@@ -5,6 +5,7 @@
 
 #include <QWidget>
 #include <QObject>
+#include <QPointer>
 #include <QList>
 #include <vector>
 #include <string>
@@ -52,7 +53,11 @@ private:
     Ui::copyEngineOptions *	ui;
     bool                    uiIsInstalled;
     bool                    enginePaused;
-    QWidget *               uiinterface;
+    QPointer<QWidget>       uiinterface;
+    int                     activeModalDialogCount;
+    bool                    pendingCanBeDeleted;
+    QWidget *               fileDialogParent() const;
+    friend struct ModalDialogScope;
     Filters *               filters;
     RenamingRules *			renamingRules;
     FacilityInterface *		facilityEngine;
@@ -317,6 +322,7 @@ private slots:
     void setComboBoxFolderError(FileErrorAction action,bool changeComboBox=true);
     void warningTransferList(const std::string &warning);
     void errorTransferList(const std::string &error);
+    void onListThreadCanBeDeleted();
 signals:
     //action on the copy
     void signal_pause() const;
