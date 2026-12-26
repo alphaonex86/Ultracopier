@@ -60,6 +60,18 @@ QVariant TransferModel::data( const QModelIndex& index, int role ) const
             return QVariant();
         }
     }
+    else if(role==Qt::ToolTipRole)
+    {
+        const QString src=QString::fromStdString(pathTreeStr.resolve(item.srcNode));
+        const QString dst=QString::fromStdString(pathTreeStr.resolve(item.dstNode));
+        const QString sz=QString::fromStdString(item.size);
+        const QString srcLabel=facilityEngine!=NULL ? QString::fromStdString(facilityEngine->translateText("Source")) : QStringLiteral("Source");
+        const QString dstLabel=facilityEngine!=NULL ? QString::fromStdString(facilityEngine->translateText("Destination")) : QStringLiteral("Destination");
+        const QString sizeLabel=facilityEngine!=NULL ? QString::fromStdString(facilityEngine->translateText("Size")) : QStringLiteral("Size");
+        return srcLabel+QStringLiteral(": ")+src
+               +QStringLiteral("\n")+dstLabel+QStringLiteral(": ")+dst
+               +QStringLiteral("\n")+sizeLabel+QStringLiteral(": ")+sz;
+    }
     else if(role==Qt::DecorationRole)
     {
         switch(column)
