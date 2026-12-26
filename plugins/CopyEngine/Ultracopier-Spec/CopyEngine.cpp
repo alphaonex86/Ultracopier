@@ -15,6 +15,29 @@
 #include "FolderExistsDialog.h"
 #include "../../../interface/PluginInterface_CopyEngine.h"
 
+struct ModalDialogScope
+{
+    QPointer<CopyEngine> engine;
+    explicit ModalDialogScope(CopyEngine *e) : engine(e)
+    {
+        if(!engine.isNull())
+            engine->activeModalDialogCount++;
+    }
+    ~ModalDialogScope()
+    {
+        if(!engine.isNull())
+        {
+            if(engine->activeModalDialogCount>0)
+                engine->activeModalDialogCount--;
+            if(engine->activeModalDialogCount==0 && engine->pendingCanBeDeleted)
+            {
+                engine->pendingCanBeDeleted=false;
+                emit engine->canBeDeleted();
+            }
+        }
+    }
+};
+
 // The cmath header from MSVC does not contain round()
 #if (defined(_WIN64) || defined(_WIN32)) && defined(_MSC_VER)
 inline double round(double d) {
@@ -28,6 +51,8 @@ CopyEngine::CopyEngine(FacilityInterface * facilityEngine) :
     ui(new Ui::copyEngineOptions()),
     uiIsInstalled(false),
     uiinterface(NULL),
+    activeModalDialogCount(0),
+    pendingCanBeDeleted(false),
     filters(NULL),
     renamingRules(NULL),
     facilityEngine(NULL),
@@ -161,7 +186,7 @@ void CopyEngine::connectTheSignalsSlots()
         ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Critical,"unable to connect pushGeneralProgression()");
     if(!connect(listThread,&ListThread::syncReady,						this,&CopyEngine::syncReady,					Qt::QueuedConnection))
         ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Critical,"unable to connect syncReady()");
-    if(!connect(listThread,&ListThread::canBeDeleted,						this,&CopyEngine::canBeDeleted,					Qt::QueuedConnection))
+    if(!connect(listThread,&ListThread::canBeDeleted,						this,&CopyEngine::onListThreadCanBeDeleted,		Qt::QueuedConnection))
         ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Critical,"unable to connect canBeDeleted()");
     #ifdef ULTRACOPIER_PLUGIN_DEBUG
     if(!connect(listThread,&ListThread::debugInformation,			this,&CopyEngine::debugInformation,		Qt::QueuedConnection))
@@ -598,18 +623,43 @@ void CopyEngine::defaultDestinationFolderBrowse()
         ui->defaultDestinationFolder->setText(QString::fromStdString(destination));
 }
 
+QWidget * CopyEngine::fileDialogParent() const
+{
+    #ifdef Q_OS_MACOS
+    // On macOS, destroying the parent widget while the native NSOpenPanel/NSSavePanel is open
+    // destroys QCocoaFileDialogHelper mid-runModal and triggers a Qt 6 libqcocoa null-pointer SIGSEGV.
+    return nullptr;
+    #else
+    return uiinterface;
+    #endif
+}
+
 std::string CopyEngine::askDestination()
 {
+    if(stopIt)
+        return std::string();
+    ModalDialogScope dialogScope(this);
+    QPointer<CopyEngine> self(this);
     std::string destination = listThread->getUniqueDestinationFolder();
     if(!destination.empty())
     {
         QMessageBox::StandardButton button=QMessageBox::question(uiinterface,tr("Destination"),tr("Use the actual destination \"%1\"?")
                                                                  .arg(QString::fromStdString(destination)),
                                                                  QMessageBox::Yes | QMessageBox::No,QMessageBox::Yes);
+        if(self.isNull() || stopIt)
+        {
+            ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Notice,"engine closed while destination confirmation dialog was open, dropping selection");
+            return std::string();
+        }
         if(button==QMessageBox::Yes)
             return destination;
     }
-    destination=QFileDialog::getExistingDirectory(uiinterface,QString::fromStdString(facilityEngine->translateText("Select destination directory")),QStringLiteral(""),QFileDialog::ShowDirsOnly | QFileDialog::DontResolveSymlinks).toStdString();
+    destination=QFileDialog::getExistingDirectory(fileDialogParent(),QString::fromStdString(facilityEngine->translateText("Select destination directory")),QStringLiteral(""),QFileDialog::ShowDirsOnly | QFileDialog::DontResolveSymlinks).toStdString();
+    if(self.isNull() || stopIt)
+    {
+        ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Notice,"engine closed while destination directory dialog was open, dropping selection");
+        return std::string();
+    }
     return destination;
 }
 
@@ -666,9 +716,18 @@ void CopyEngine::setRenamingRules(std::string firstRenamingRule,std::string othe
 
 bool CopyEngine::userAddFolder(const Ultracopier::CopyMode &mode)
 {
-    std::string source = QFileDialog::getExistingDirectory(uiinterface,QString::fromStdString(facilityEngine->translateText("Select source directory")),
+    if(stopIt)
+        return false;
+    ModalDialogScope dialogScope(this);
+    QPointer<CopyEngine> self(this);
+    std::string source = QFileDialog::getExistingDirectory(fileDialogParent(),QString::fromStdString(facilityEngine->translateText("Select source directory")),
                                                            QStringLiteral(""),
                                                            QFileDialog::ShowDirsOnly | QFileDialog::DontResolveSymlinks).toStdString();
+    if(self.isNull() || stopIt)
+    {
+        ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Notice,"engine closed while add-folder dialog was open, dropping selection");
+        return false;
+    }
     if(source.empty() || source=="")
         return false;
     std::vector<std::string> sources;
@@ -682,11 +741,20 @@ bool CopyEngine::userAddFolder(const Ultracopier::CopyMode &mode)
 bool CopyEngine::userAddFile(const Ultracopier::CopyMode &mode)
 {
     ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Notice,"start");
+    if(stopIt)
+        return false;
+    ModalDialogScope dialogScope(this);
+    QPointer<CopyEngine> self(this);
     QStringList sources = QFileDialog::getOpenFileNames(
-        uiinterface,
+        fileDialogParent(),
         QString::fromStdString(facilityEngine->translateText("Select one or more files to open")),
         QStringLiteral(""),
         QString::fromStdString(facilityEngine->translateText("All files"))+QStringLiteral(" (*)"));
+    if(self.isNull() || stopIt)
+    {
+        ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Notice,"engine closed while add-file dialog was open, dropping selection");
+        return false;
+    }
 
     std::vector<std::string> sourcesstd;
     unsigned int index=0;
@@ -799,7 +867,16 @@ void CopyEngine::forceMode(const Ultracopier::CopyMode &mode)
 
 void CopyEngine::exportTransferList()
 {
-    std::string fileName = QFileDialog::getSaveFileName(uiinterface,QString::fromStdString(facilityEngine->translateText("Save transfer list")),QStringLiteral("transfer-list.lst"),QString::fromStdString(facilityEngine->translateText("Transfer list"))+QStringLiteral(" (*.lst)")).toStdString();
+    if(stopIt)
+        return;
+    ModalDialogScope dialogScope(this);
+    QPointer<CopyEngine> self(this);
+    std::string fileName = QFileDialog::getSaveFileName(fileDialogParent(),QString::fromStdString(facilityEngine->translateText("Save transfer list")),QStringLiteral("transfer-list.lst"),QString::fromStdString(facilityEngine->translateText("Transfer list"))+QStringLiteral(" (*.lst)")).toStdString();
+    if(self.isNull() || stopIt)
+    {
+        ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Notice,"engine closed while export transfer list dialog was open, dropping selection");
+        return;
+    }
     if(fileName.empty())
         return;
     emit signal_exportTransferList(fileName);
@@ -807,10 +884,29 @@ void CopyEngine::exportTransferList()
 
 void CopyEngine::importTransferList()
 {
-    std::string fileName = QFileDialog::getOpenFileName(uiinterface,QString::fromStdString(facilityEngine->translateText("Open transfer list")),QStringLiteral("transfer-list.lst"),QString::fromStdString(facilityEngine->translateText("Transfer list"))+QStringLiteral(" (*.lst)")).toStdString();
+    if(stopIt)
+        return;
+    ModalDialogScope dialogScope(this);
+    QPointer<CopyEngine> self(this);
+    std::string fileName = QFileDialog::getOpenFileName(fileDialogParent(),QString::fromStdString(facilityEngine->translateText("Open transfer list")),QStringLiteral("transfer-list.lst"),QString::fromStdString(facilityEngine->translateText("Transfer list"))+QStringLiteral(" (*.lst)")).toStdString();
+    if(self.isNull() || stopIt)
+    {
+        ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Notice,"engine closed while import transfer list dialog was open, dropping selection");
+        return;
+    }
     if(fileName.empty())
         return;
     emit signal_importTransferList(fileName);
+}
+
+void CopyEngine::onListThreadCanBeDeleted()
+{
+    if(activeModalDialogCount>0)
+    {
+        pendingCanBeDeleted=true;
+        return;
+    }
+    emit canBeDeleted();
 }
 
 void CopyEngine::warningTransferList(const std::string &warning)
@@ -1265,7 +1361,16 @@ void CopyEngine::setDefaultDestinationFolder(const std::string &defaultDestinati
 void CopyEngine::exportErrorIntoTransferList()
 {
     ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Information,"exportErrorIntoTransferList");
-    std::string fileName = QFileDialog::getSaveFileName(uiinterface,QString::fromStdString(facilityEngine->translateText("Save transfer list")),QStringLiteral("transfer-list.lst"),QString::fromStdString(facilityEngine->translateText("Transfer list"))+QStringLiteral(" (*.lst)")).toStdString();
+    if(stopIt)
+        return;
+    ModalDialogScope dialogScope(this);
+    QPointer<CopyEngine> self(this);
+    std::string fileName = QFileDialog::getSaveFileName(fileDialogParent(),QString::fromStdString(facilityEngine->translateText("Save transfer list")),QStringLiteral("transfer-list.lst"),QString::fromStdString(facilityEngine->translateText("Transfer list"))+QStringLiteral(" (*.lst)")).toStdString();
+    if(self.isNull() || stopIt)
+    {
+        ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Notice,"engine closed while export error transfer list dialog was open, dropping selection");
+        return;
+    }
     if(fileName.empty())
         return;
     emit signal_exportErrorIntoTransferList(fileName);
