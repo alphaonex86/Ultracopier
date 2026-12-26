@@ -14,6 +14,7 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QUrl>
+#include <deque>
 #ifndef NOAUDIO
 #include <QBuffer>
 #include <QAudioOutput>
@@ -94,6 +95,26 @@ class Core : public QObject
             std::vector<RemainingTimeLogarithmicColumn> remainingTimeLogarithmicValue;
         };
         std::vector<CopyInstance> copyList;
+        enum class TransferStartChoice : uint8_t
+        {
+            TransferNow,
+            QueueAfterCurrent,
+            Cancel
+        };
+        struct QueuedTransfer
+        {
+            Ultracopier::CopyMode mode;
+            uint32_t orderId;
+            std::vector<std::string> protocolsUsedForTheSources;
+            std::vector<std::string> sources;
+            std::string protocolsUsedForTheDestination;
+            std::string destination;
+        };
+        std::deque<QueuedTransfer> queuedTransfers;
+        int findActiveTransferIndex() const;
+        TransferStartChoice askTransferStartChoice(QWidget *parent,const Ultracopier::CopyMode &mode,const std::vector<std::string> &sources,const std::string &destination);
+        void scheduleNextQueuedTransfer();
+        void startNextQueuedTransfer();
         /** \brief true if a loaded copy engine can do this transfer; else emit copyRefused() and return false
           \param orderId the order to refuse if nothing can do it */
         bool transferIsSupported(const Ultracopier::CopyMode &mode,const uint32_t &orderId,const std::vector<std::string> &protocolsUsedForTheSources,const std::string &protocolsUsedForTheDestination);

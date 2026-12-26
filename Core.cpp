@@ -3,7 +3,10 @@
 \author alpha_one_x86
 \licence GPL3, see the file COPYING */
 
+#include <QFileInfo>
 #include <QMessageBox>
+#include <QPushButton>
+#include <QTimer>
 #include <QtPlugin>
 #include <cmath>
 
@@ -90,17 +93,119 @@ bool Core::transferIsSupported(const Ultracopier::CopyMode &mode,const uint32_t 
     return false;
 }
 
+int Core::findActiveTransferIndex() const
+{
+    for(size_t index=0;index<copyList.size();index++)
+    {
+        const CopyInstance &ci=copyList.at(index);
+        if(!ci.canceled && ci.action!=Ultracopier::Idle)
+            return static_cast<int>(index);
+    }
+    return -1;
+}
+
+Core::TransferStartChoice Core::askTransferStartChoice(QWidget *parent,const Ultracopier::CopyMode &mode,const std::vector<std::string> &sources,const std::string &destination)
+{
+    #ifdef Q_OS_MACOS
+    Q_UNUSED(parent);
+    QMessageBox msgBox(nullptr);
+    #else
+    QMessageBox msgBox(parent);
+    #endif
+    msgBox.setIcon(QMessageBox::Question);
+    msgBox.setWindowTitle(tr("Transfer already in progress"));
+    const QString opLabel=(mode==Ultracopier::Copy) ? tr("copy") : tr("move");
+    msgBox.setText(tr("Another transfer is currently running.\nHow would you like to proceed with this %1?").arg(opLabel));
+
+    if(!sources.empty() || !destination.empty())
+    {
+        QString detail;
+        if(!sources.empty())
+            detail=tr("%1 item(s)").arg(static_cast<qulonglong>(sources.size()));
+        if(!destination.empty())
+        {
+            QString destQ=QString::fromStdString(destination);
+            while(destQ.size()>1 && (destQ.endsWith(QLatin1Char('/')) || destQ.endsWith(QLatin1Char('\\'))))
+                destQ.chop(1);
+            const QString destName=QFileInfo(destQ).fileName();
+            const QString destDisplay=destName.isEmpty() ? destQ : destName;
+            if(!detail.isEmpty())
+                detail+=QStringLiteral(" -> ")+destDisplay;
+            else
+                detail=destDisplay;
+        }
+        msgBox.setInformativeText(detail);
+    }
+
+    QPushButton *transferNowBtn=msgBox.addButton(tr("Transfer now"),QMessageBox::ActionRole);
+    QPushButton *queueAfterBtn=msgBox.addButton(tr("Queue after current"),QMessageBox::AcceptRole);
+    QPushButton *cancelBtn=msgBox.addButton(tr("Cancel"),QMessageBox::RejectRole);
+    msgBox.setDefaultButton(queueAfterBtn);
+    msgBox.setEscapeButton(cancelBtn);
+    msgBox.exec();
+
+    if(msgBox.clickedButton()==transferNowBtn)
+        return TransferStartChoice::TransferNow;
+    if(msgBox.clickedButton()==queueAfterBtn)
+        return TransferStartChoice::QueueAfterCurrent;
+    return TransferStartChoice::Cancel;
+}
+
+void Core::scheduleNextQueuedTransfer()
+{
+    if(queuedTransfers.empty())
+        return;
+    QTimer::singleShot(0,this,[this]()
+    {
+        startNextQueuedTransfer();
+    });
+}
+
+void Core::startNextQueuedTransfer()
+{
+    if(queuedTransfers.empty() || findActiveTransferIndex()!=-1)
+        return;
+
+    QueuedTransfer next=std::move(queuedTransfers.front());
+    queuedTransfers.pop_front();
+
+    if(openNewCopyEngineInstance(next.mode,false,next.protocolsUsedForTheSources,next.protocolsUsedForTheDestination)==-1)
+    {
+        ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Warning,"Unable to get a engine instance for queued transfer");
+        emit copyRefused(next.orderId);
+        QMessageBox::critical(NULL,tr("Error"),tr("Unable to get a engine instance"));
+        scheduleNextQueuedTransfer();
+        return;
+    }
+    copyList.back().orderId.push_back(next.orderId);
+    bool accepted=false;
+    if(next.mode==Ultracopier::Copy)
+        accepted=copyList.back().engine->newCopy(next.sources,next.destination);
+    else
+        accepted=copyList.back().engine->newMove(next.sources,next.destination);
+    if(!accepted)
+    {
+        ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Warning,"the copy engine refused the queued transfer list");
+        vectorRemoveAll(copyList.back().orderId,next.orderId);
+        emit copyRefused(next.orderId);
+        scheduleNextQueuedTransfer();
+        return;
+    }
+    copyList.back().interface->haveExternalOrder();
+}
+
 void Core::newTransfer(const Ultracopier::CopyMode &mode,const uint32_t &orderId,const std::vector<std::string> &protocolsUsedForTheSources,const std::vector<std::string> &sources,const std::string &protocolsUsedForTheDestination,const std::string &destination)
 {
     ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Notice,"start: "+stringimplode(sources,";")+", dest: "+destination+", mode: "+std::to_string(mode));
     if(!transferIsSupported(mode,orderId,protocolsUsedForTheSources,protocolsUsedForTheDestination))
         return;
-    //search to group the window
+    //search to group or queue the window
     int GroupWindowWhen=stringtoint32(OptionEngine::optionEngine->getOptionValue("Ultracopier","GroupWindowWhen"));
     bool haveSameSource=false,haveSameDestination=false;
     if(GroupWindowWhen!=0)
     {
         bool needConfirmation=stringtobool(OptionEngine::optionEngine->getOptionValue("Ultracopier","confirmToGroupWindows"));
+        bool userChoseTransferNow=false;
         unsigned int index=0;
         while(index<copyList.size())
         {
@@ -129,19 +234,28 @@ void Core::newTransfer(const Ultracopier::CopyMode &mode,const uint32_t &orderId
                     /*protocols are same*/
                     if(copyEngineList->protocolsSupportedByTheCopyEngine(copyList.at(index).engine,protocolsUsedForTheSources,protocolsUsedForTheDestination))
                     {
-                        bool confirmed=true;
+                        TransferStartChoice choice=TransferStartChoice::QueueAfterCurrent;
                         if(needConfirmation)
                         {
                             PluginInterface_CopyEngine * const engine=copyList.at(index).engine;
-                            QMessageBox::StandardButton reply = QMessageBox::question(copyList.at(index).interface,tr("Group window"),tr("Do you want group the transfer with another actual running transfer?"),QMessageBox::Yes|QMessageBox::No,QMessageBox::No);
-                            confirmed=(reply==QMessageBox::Yes);
+                            choice=askTransferStartChoice(copyList.at(index).interface,mode,sources,destination);
+                            if(choice==TransferStartChoice::Cancel)
+                            {
+                                emit copyCanceled(orderId);
+                                return;
+                            }
+                            if(choice==TransferStartChoice::TransferNow)
+                            {
+                                userChoseTransferNow=true;
+                                break;
+                            }
                             // another window can finish and auto-close during the modal question: re-locate this one
                             const int reindex=indexOfEngine(engine);
                             if(reindex==-1)
                                 break;// that window is gone: open a new one below
                             index=static_cast<unsigned int>(reindex);
                         }
-                        if(confirmed)
+                        if(choice==TransferStartChoice::QueueAfterCurrent)
                         {
                             copyList[index].orderId.push_back(orderId);
                             /* The engine ALSO validates the list and can reject it (an unusable
@@ -166,6 +280,41 @@ void Core::newTransfer(const Ultracopier::CopyMode &mode,const uint32_t &orderId
                 }
             }
             index++;
+        }
+
+        // Cross-mode queueing (e.g. Move added while Copy is active, or vice versa) when GroupWindowWhen == Always (5)
+        if(!userChoseTransferNow && GroupWindowWhen==5)
+        {
+            const int activeIdx=findActiveTransferIndex();
+            if(activeIdx!=-1)
+            {
+                const CopyInstance &active=copyList.at(static_cast<size_t>(activeIdx));
+                if(active.mode!=mode)
+                {
+                    TransferStartChoice choice=TransferStartChoice::QueueAfterCurrent;
+                    if(needConfirmation)
+                    {
+                        choice=askTransferStartChoice(active.interface,mode,sources,destination);
+                        if(choice==TransferStartChoice::Cancel)
+                        {
+                            emit copyCanceled(orderId);
+                            return;
+                        }
+                    }
+                    if(choice==TransferStartChoice::QueueAfterCurrent && findActiveTransferIndex()!=-1)
+                    {
+                        QueuedTransfer qt;
+                        qt.mode=mode;
+                        qt.orderId=orderId;
+                        qt.protocolsUsedForTheSources=protocolsUsedForTheSources;
+                        qt.sources=sources;
+                        qt.protocolsUsedForTheDestination=protocolsUsedForTheDestination;
+                        qt.destination=destination;
+                        queuedTransfers.push_back(std::move(qt));
+                        return;
+                    }
+                }
+            }
         }
     }
     //else open new windows
@@ -628,6 +777,7 @@ void Core::actionInProgess(const Ultracopier::EngineActionInProgress &action)
             copyList[index].orderId.clear();
             copyList[index].haveError=false;// reported: a later order grouped here starts clean
             resetSpeedDetected(index);
+            scheduleNextQueuedTransfer();
         }
         #ifndef NOAUDIO
         if(action==Ultracopier::Idle)
@@ -1091,6 +1241,7 @@ void Core::copyInstanceCanceledByIndex(const unsigned int &index)
     copyList.erase(copyList.cbegin()+index);
     if(copyList.size()==0)
         forUpateInformation.stop();
+    scheduleNextQueuedTransfer();
     ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Notice,"copyList.size(): "+std::to_string(copyList.size()));
 }
 
