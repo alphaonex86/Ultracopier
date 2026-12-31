@@ -52,11 +52,11 @@ make -j$(nproc)
   protocol and Core REFUSES any other one (`sftp://`, `smb://`, ...), reporting the refusal so a
   patched file manager copies the files itself; see `test/cases/protocol_kio_accepted.py` and
   `protocol_refused.py`.
-- **io_uring Support** (high-performance async I/O): Define `ULTRACOPIER_PLUGIN_IO_URING` in Variable.h (Linux only)
+- **io_uring Support** (Linux only): the `.pro` files enable it automatically when pkg-config finds liburing, otherwise the async backend is built. To force async: `PKG_CONFIG_LIBDIR=/tmp/empty-pc qmake6 ...`
 - **Portable Version**: Define `ULTRACOPIER_VERSION_PORTABLE` in Variable.h
 
 ### Testing
-The project has basic test utilities in `/test/` and `/tools/unit-tester/` but no comprehensive unit test framework. Tests are primarily integration-level.
+The main suite is `plugins/CopyEngine/Ultracopier-Spec/test/` (see `CLAUDE.md` in `plugins/CopyEngine/Ultracopier-Spec/` for how to run it). `/test/` and `/tools/unit-tester/` only hold small manual tools.
 
 ## Architecture
 
@@ -106,7 +106,7 @@ Core::periodicSynchronization() [timer-based sync between engine & UI]
 
 ### Critical Classes
 
-#### **Core** (`Core.h/cpp`, 9.7KB / 63.5KB)
+#### **Core** (`Core.h/cpp`)
 - Manages multiple simultaneous copy/move operations (one CopyInstance per window)
 - Maintains state for each transfer: files, progress, errors, paused state
 - Coordinates signals between CopyEngine plugins and UI themes
@@ -118,7 +118,7 @@ Core::periodicSynchronization() [timer-based sync between engine & UI]
   - Sub-modules: ListThreadScan, ListThreadNew, ListThreadActions, ListThreadOptions, ListThreadMedia
   - Handles file/folder collision detection with user interaction
 - **TransferThread** - Parallel thread performing actual file I/O
-  - Two implementations: `async/` (pthreads + select) or `uring/` (Linux io_uring)
+  - Three implementations, chosen at compile time: `async/` (pthreads), `uring/` (Linux io_uring), `win-iocp/` (Windows IOCP); the last two share `pipeline/`
   - Manages pre/post operations (timestamps, permissions, filters)
   - Emits signals for progress updates, errors, completion
 - **Factory Pattern**: CopyEngineFactory creates instances for concurrent transfers
@@ -129,7 +129,7 @@ Core::periodicSynchronization() [timer-based sync between engine & UI]
 - TransferModel - Qt model for QTreeView/progress display
 - Options UI for theme customization
 
-#### **Listener (CatchCopy v0002)** (`plugins/Listener/catchcopy-v0002/`)
+#### **Listener (CatchCopy v0002)** (`plugins/Listener/catchcopy/`)
 - Protocol handler for Windows Explorer drag-drop integration
 - ServerCatchcopy / ClientCatchcopy - IPC via sockets
 - Converts explorer operations into Core::newCopy/newMove calls
@@ -164,7 +164,7 @@ Each transfer window has separate signal connections, avoiding crosstalk.
 │   ├── CopyEngine/
 │   │   └── Ultracopier-Spec/         # Default copy engine (listthread + transferthread)
 │   ├── Listener/
-│   │   └── catchcopy-v0002/          # Windows Explorer integration
+│   │   └── catchcopy/                # Windows Explorer integration
 │   ├── Themes/
 │   │   ├── Oxygen/                   # Default theme (Qt UI)
 │   │   ├── Oxygen2/
@@ -190,7 +190,7 @@ Each transfer window has separate signal connections, avoiding crosstalk.
 
 ### Options/Settings
 - **OptionEngine** stores settings in platform-specific locations:
-  - Linux: `~/.config/ultracopier.conf` or `~/.ultracopier.conf`
+  - Linux: `~/.config/Ultracopier/Ultracopier.conf`
   - Windows: Registry
   - Portable: Alongside executable (`Variable.h` defines path behavior)
 - Options registered at startup in `main.cpp::registerTheOptions()`
@@ -214,6 +214,7 @@ Each transfer window has separate signal connections, avoiding crosstalk.
 ## Coding Style
 
 - **Prefer nested `if`/`else` over `continue`.** Inside loops, do not use guard `continue;` statements to skip iterations -- wrap the rest of the body in `if(...) { ... }` (with `else` for failure logging when needed). Yes, this nests deeply; that is the style here.
+- **Never merge code across the plugin boundary** (plugin with plugin, or plugin with core), even when duplicated.
 
 ## Git history
 
@@ -248,7 +249,7 @@ base async/thread backend — **never** `#error`, never break the build. Concret
   `PKG_CONFIG_LIBDIR=/tmp/empty-pc qmake6 …`), and async on **Qt5 / mingw 4.9.2** (Windows XP). When you
   change backend selection or shared code, compile-verify the affected ones from scratch (let the `.pro`
   gate pick the backend; confirm via the generated Makefile which backend `.cpp` is actually compiled).
-- **Always check the real packaging/build environment at `/mnt/data/perso/progs/ultracopier/to-pack/to-send`
+- **Always check the real packaging/build environment at `../to-pack/to-send`
   will still compile with your changes.** In particular `./3-compil-wineXP.sh` is the canonical
   Windows-XP/Qt5.6.3/mingw492 build (its `compil` fn rsyncs the live `sources/` into TEMP_PATH and builds
   there). Success markers: `compilation... done` per target and **absent** `plugins not created` /
@@ -266,7 +267,7 @@ This is a mature, widely-used project: it must stay stable and bug-free. After *
 - **Exercise the actual code path the change affects, not just a build:**
   - If it impacts the **io_uring** backend, build with `DEFINES+=ULTRACOPIER_PLUGIN_IO_URING` and run a real copy through that path (valgrind 3.27 handles io_uring).
   - If it impacts the **IOCP / Windows** backend, build via MXE and run a real copy on the Windows test box (valgrind can't run PE binaries — rely on a focused static memory review + the runtime copy + content verification there).
-  - If it impacts the **shared base / async (thread) backend**, run a copy through the default async build and valgrind it on Linux.
+  - If it impacts the **shared base / async (thread) backend**, run a copy through a forced async build (`PKG_CONFIG_LIBDIR=/tmp/empty-pc qmake6 ...`; with liburing installed the default build is io_uring) and valgrind it on Linux.
 - **Verify content correctness** after a copy on the affected backend: `diff -rq --no-dereference SRC DST` = 0 (content + symlink targets), plus size/mtime/perm spot-checks.
 - New members must be initialised in the constructor; new heap allocations must have a matching free on every path (including error/early-return), and async I/O buffers must not be freed while an operation referencing them is still in flight.
 
@@ -274,17 +275,17 @@ This is a mature, widely-used project: it must stay stable and bug-free. After *
 
 - **Do NOT change the code just to make a test easier.** The shipping behavior must be what you test.
   For example, Ultracopier is tray-resident and intentionally does NOT exit after a copy — so to end a
-  headless test run, drive it from OUTSIDE the process (`pkill -x ultracopier`, `kill <pid>`, a timeout,
+  headless test run, drive it from OUTSIDE the process (`kill <pid>` of the instance you launched, a timeout,
   polling `du` for completion), never by adding an `exit()`/`quit()`/auto-close into the code. Temporary
   "just for my test" edits (auto-close, hardcoded paths, skipped dialogs, disabled features) corrupt what
   you are validating and have historically been forgotten and shipped. Use external tooling, CLI args that
-  already exist, env vars, and separate scratch dirs instead. If a test genuinely cannot be done without a
-  code change, stop and ask first.
+  already exist, env vars, and separate scratch dirs instead. A `virtual`/`override` seam that is
+  inert in production is allowed; if a test needs any other code change, stop and ask first.
 
 ## Command Safety
 
 - **Recursive/forced deletes have already destroyed real data here — treat them as dangerous.** Do not delete recursively unless you are certain the target holds only disposable data and nothing important will be lost.
-- **`rm -Rf <relative-path>` (a relative path) is FORBIDDEN.** A relative path depends on the current directory and can wipe the wrong tree. Recursive force-deletes must use a fully-qualified ABSOLUTE path, e.g. `rm -rf /mnt/data/.../scratch` — never `rm -rf ./build` or `rm -rf sub/`.
+- **`rm -Rf <relative-path>` (a relative path) is FORBIDDEN.** A relative path depends on the current directory and can wipe the wrong tree. Recursive force-deletes must use a fully-qualified ABSOLUTE path, e.g. `rm -rf /absolute/path/to/scratch` — never `rm -rf ./build` or `rm -rf sub/`.
 - **Before ANY recursive `rm`, enumerate first with `find`.** Run `find <abs-path>` (the same absolute path you are about to delete, recursively listing every file/folder) and actually read the output — confirm it contains only what you expect to destroy and nothing important. Only after that review run the recursive delete. The `find` is a mandatory dry-run, not optional: it shows the full recursive blast radius before you commit to it.
 - **Double-check the absolute path before running:** no empty/unset variables (a blank `$VAR` makes `rm -rf $VAR/x` become `rm -rf /x`), no stray `/`, no glob that could expand wider than intended. When unsure, `ls -d <abs-path>` first and confirm it is exactly what you mean.
 - Prefer non-destructive cleanup when possible (`make clean`, overwrite in place, or write scratch into a fresh uniquely-named dir). If you are not sure whether the data matters, ask before deleting.
@@ -317,7 +318,6 @@ This is a mature, widely-used project: it must stay stable and bug-free. After *
 
 ## Compilation Warnings
 - Some deprecated Qt functions are intentionally used for Qt5 compatibility
-- Unused return values in error paths are normal (explicit intent)
 - Static analysis may flag thread-safety; singletonic patterns are verified at runtime
 
 ## Platform-Specific Notes
@@ -335,11 +335,11 @@ This is a mature, widely-used project: it must stay stable and bug-free. After *
 - io_uring optional for high-performance async I/O
 
 ### macOS
-- Similar to Unix; official binaries no longer provided (compile yourself)
+- Similar to Unix; the `.app` is cross-built by `tools/to-pack/3-compil-mac.sh`
 - No Explorer integration (not applicable)
 
 ## External Dependencies
-- **Qt 6.7+** (Core, Gui, Widgets, Network, Xml modules)
+- **Qt 6**, or **Qt 5.6.3+** for Windows XP (Core, Gui, Widgets, Network, Xml modules)
 - **OpenSSL** (for HTTPS update checking)
 - **POSIX/Win32 APIs** (for file operations)
 - **liburing** (optional, Linux only, for io_uring mode)
