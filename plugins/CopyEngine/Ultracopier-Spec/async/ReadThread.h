@@ -8,6 +8,7 @@
 
 #include <QThread>
 #include <QByteArray>
+#include <QMutex>
 #include <QSemaphore>
 #include <QCryptographicHash>
 
@@ -39,7 +40,9 @@ protected:
     void run();
 public:
     /// \brief open with the name and copy mode
-    void openRead(const INTERNALTYPEPATH &file, const Ultracopier::CopyMode &mode);
+    void openRead(const INTERNALTYPEPATH &file, const Ultracopier::CopyMode &mode, const unsigned int &stopCountAtRequest);
+    /// \brief to give back to openRead(): a stop() after the request cancels that open
+    unsigned int getStopCount();
     /// \brief return the error string
     std::string errorString() const;
     //QByteArray read(qint64 position,qint64 maxSize);
@@ -101,7 +104,9 @@ signals:
     void opened() const;
     void readIsStarted() const;
     void readIsStopped() const;
-    void closed() const;
+    /// \param openRequest the stopCountAtRequest of the open it answers: preOperation() and a double stop
+    /// close a reader that is not open, the transfer must not take that for the end of its own read
+    void closed(const unsigned int &openRequest) const;
     void isSeekToZeroAndWait() const;
     void checkIfIsWait() const;
     // DEAD resume-at-offset scaffolding, removed to stop it implying async resumes: the async
@@ -123,6 +128,9 @@ signals:
 private:
     std::string         errorString_internal;
     volatile bool	stopIt;
+    QMutex          stopMutex;      ///< stopCount and the re-arm of stopIt by openRead()
+    unsigned int    stopCount;
+    unsigned int    openRequest;
     Ultracopier::CopyMode	mode;
     bool os_spec_flags;
     int64_t          lastGoodPosition;

@@ -18,6 +18,8 @@ ReadThread::ReadThread()
     start();
     moveToThread(this);
     stopIt=false;
+    stopCount=0;
+    openRequest=0;
     putInPause=false;
     blockSize=ULTRACOPIER_PLUGIN_DEFAULT_BLOCK_SIZE*1024;
     setObjectName(QStringLiteral("read"));
@@ -90,7 +92,13 @@ void ReadThread::run()
     exec();
 }
 
-void ReadThread::openRead(const INTERNALTYPEPATH &file, const Ultracopier::CopyMode &mode)
+unsigned int ReadThread::getStopCount()
+{
+    QMutexLocker lock(&stopMutex);
+    return stopCount;
+}
+
+void ReadThread::openRead(const INTERNALTYPEPATH &file, const Ultracopier::CopyMode &mode, const unsigned int &stopCountAtRequest)
 {
     if(!isRunning())
     {
@@ -133,7 +141,16 @@ void ReadThread::openRead(const INTERNALTYPEPATH &file, const Ultracopier::CopyM
         ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Critical,"["+std::to_string(id)+"] previous file is already try read: "+TransferThread::internalStringTostring(file));
         return;
     }
-    stopIt=false;
+    {
+        QMutexLocker lock(&stopMutex);
+        openRequest=stopCountAtRequest;
+        if(stopCount!=stopCountAtRequest)
+        {
+            emit closed(openRequest);//stopped while this open was queued
+            return;
+        }
+        stopIt=false;
+    }
     fakeMode=false;
     lastGoodPosition=0;
     this->file=file;
@@ -149,7 +166,11 @@ std::string ReadThread::errorString() const
 void ReadThread::stop()
 {
     ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Notice,"["+std::to_string(id)+"] stop()");
-    stopIt=true;
+    {
+        QMutexLocker lock(&stopMutex);
+        stopCount++;
+        stopIt=true;
+    }
     pauseMutex.release();
     pauseMutex.release();
     #ifdef ULTRACOPIER_PLUGIN_SPEED_SUPPORT
@@ -263,7 +284,7 @@ bool ReadThread::internalOpen(bool resetLastGoodPosition)
                              TransferThread::internalStringTostring(file)+", open in write because move: "+std::to_string(mode==Ultracopier::Move));
     if(stopIt)
     {
-        emit closed();
+        emit closed(openRequest);
         return false;
     }
     putInPause=false;
@@ -280,7 +301,7 @@ bool ReadThread::internalOpen(bool resetLastGoodPosition)
         #ifdef ULTRACOPIER_PLUGIN_DEBUG
         status=Idle;
         #endif
-        emit closed();
+        emit closed(openRequest);
         return false;
     }
     /*can have permision to remove but not write
@@ -316,7 +337,7 @@ bool ReadThread::internalOpen(bool resetLastGoodPosition)
             from=NULL;
             #endif
             this->file.clear();
-            emit closed();
+            emit closed(openRequest);
             return false;
         }
         pauseMutex.tryAcquire(pauseMutex.available());
@@ -340,7 +361,7 @@ bool ReadThread::internalOpen(bool resetLastGoodPosition)
             from=NULL;
             #endif
             this->file.clear();
-            emit closed();
+            emit closed(openRequest);
             return false;
         }
 
@@ -692,7 +713,7 @@ void ReadThread::internalClose(bool callByTheDestructor)
         }
     }
     if(!callByTheDestructor)
-        emit closed();
+        emit closed(openRequest);
 
     /// \note always the last of this function
     if(closeTheFile)

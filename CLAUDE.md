@@ -218,7 +218,8 @@ Each transfer window has separate signal connections, avoiding crosstalk.
 ## Git history
 
 - `sources/` IS the git repository (full history). Read-only commands (`log`, `show`, `blame`, `log -S`, `diff`) are free; never `commit`/`push`/`reset`/`checkout`/`stash`/`clean`/`rebase` unless the user asks.
-- **Release notes:** the operator bumps `Version.h`; Claude adds that version's line to `CHANGELOG.txt` (general logic of the changes, not file-level detail).
+- **Version number:** until a version is published, all work goes into that version (same number, same `CHANGELOG.txt` line); once published it is frozen and the next change needs a new number.
+- **Release notes:** the operator bumps `Version.h`; Claude adds that version's line to `CHANGELOG.txt` (compact summary of the general logic, max 500 characters per version, no file-level detail).
 - **Current cycle is 3.1.** Tag **`3.1.0.0`** (2026-06-20) marks where 3.1 work started; **`3.0.2.4`** (2026-06-16) is the last stable 3.0 and the async reference point. See what 3.1 changed: `git diff 3.1.0.0 -- <path>` (or `3.0.2.4`). List tags with `git tag --sort=version:refname`.
 
 ## The async/thread backend is STABLE — do NOT modify it

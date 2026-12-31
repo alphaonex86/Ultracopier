@@ -13,7 +13,7 @@ A single run() call is the whole contract; test cases in ../cases/ just call it 
 different parameters and assert on the returned Result.
 """
 from __future__ import annotations
-import os, sys, time, shutil, signal, subprocess, configparser, pathlib, dataclasses, tempfile, threading
+import glob, os, sys, time, shutil, signal, subprocess, configparser, pathlib, dataclasses, tempfile, threading
 
 SPEC_DIR = pathlib.Path(__file__).resolve().parents[2]      # .../CopyEngine/Ultracopier-Spec
 SOURCES  = pathlib.Path(__file__).resolve().parents[5]      # .../sources
@@ -474,11 +474,17 @@ def _proc_state(pid: int) -> str:
     'Z' zombie. THE discriminator load-immunity needs: an engine that is cpu-quiet because it is
     DONE sleeps in S; one that is cpu-quiet because the box starves it shows R/D -- treating R/D
     as 'idle' is how the pristine harness false-completed and truncated a starved mid-job pump.
+    The main thread sleeps in S while its copy threads wait for a stalled disk: any thread in D is D.
     Parsed after the LAST ')' (comm may contain anything)."""
-    try:
-        return open(f"/proc/{pid}/stat").read().rpartition(")")[2].split()[0]
-    except (OSError, IndexError):
-        return "?"
+    def state(path):
+        try:
+            return open(path).read().rpartition(")")[2].split()[0]
+        except (OSError, IndexError):
+            return "?"
+    main = state(f"/proc/{pid}/stat")
+    if main == "S" and any(state(p) == "D" for p in glob.glob(f"/proc/{pid}/task/*/stat")):
+        return "D"
+    return main
 
 
 def _rchar_bytes(pid: int) -> int:

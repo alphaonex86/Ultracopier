@@ -65,6 +65,7 @@ WriteThread::WriteThread()
     deletePartiallyTransferredFiles = true;
     lastGoodPosition                = 0;
     stopIt                          = false;
+    stopCount                       = 0;
     isOpen.release();
     moveToThread(this);
     setObjectName(QStringLiteral("write"));
@@ -214,6 +215,7 @@ bool WriteThread::internalOpen()
         errorString_internal=tr("Path resolution error (Empty path)").toStdString();
         ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Warning,"["+std::to_string(id)+"] "+"Unable to open: "+TransferThread::internalStringTostring(file)+", error: Empty path");
         emit error();
+        emit closed();
         return false;
     }
     ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Notice,"["+std::to_string(id)+"] before the mutex");
@@ -364,6 +366,9 @@ bool WriteThread::internalOpen()
                 #endif
                 resumeNotStarted();
                 this->file.clear();
+                errorString_internal=tr("Internal error, please report it!").toStdString();
+                emit error();
+                emit closed();
                 return false;
             }
         }
@@ -557,12 +562,18 @@ bool WriteThread::internalOpen()
     }
 }
 
-void WriteThread::openWrite(const INTERNALTYPEPATH &file, const uint64_t &startSize)
+unsigned int WriteThread::getStopCount()
 {
-    emit openWriteInternal(file,startSize);
+    QMutexLocker lock(&stopMutex);
+    return stopCount;
 }
 
-void WriteThread::openWriteInternal(const INTERNALTYPEPATH &file, const uint64_t &startSize)
+void WriteThread::openWrite(const INTERNALTYPEPATH &file, const uint64_t &startSize, const unsigned int &stopCountAtRequest)
+{
+    emit openWriteInternal(file,startSize,stopCountAtRequest);
+}
+
+void WriteThread::openWriteInternal(const INTERNALTYPEPATH &file, const uint64_t &startSize, const unsigned int &stopCountAtRequest)
 {
     if(!isRunning())
     {
@@ -594,7 +605,15 @@ void WriteThread::openWriteInternal(const INTERNALTYPEPATH &file, const uint64_t
     /*else
         this->numberOfBlock=numberOfBlock;*/
     ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Notice,"["+std::to_string(id)+"] "+"open destination: "+TransferThread::internalStringTostring(file));
-    stopIt=false;
+    {
+        QMutexLocker lock(&stopMutex);
+        if(stopCount!=stopCountAtRequest)
+        {
+            emit closed();//stopped while this open was queued
+            return;
+        }
+        stopIt=false;
+    }
     fakeMode=false;
     lastGoodPosition=0;
     salvageBufferedOnClose=false;   // #23 read-salvage-drain (revertible): reset per file
@@ -638,7 +657,11 @@ void WriteThread::stop(bool finalNoRetry)
     salvageBufferedOnClose = finalNoRetry;
     UC_RSD(finalNoRetry?"stop-finalNoRetry(salvage)":"stop-retry/cancel", file);   // #23 read-salvage trace
     // --- END #23 read-salvage-drain ---
-    stopIt=true;
+    {
+        QMutexLocker lock(&stopMutex);
+        stopCount++;
+        stopIt=true;
+    }
     if(isOpen.available()>0)
     {
         // The write thread holds NO destination open (isOpen is acquired for the whole open..close span,
@@ -655,23 +678,7 @@ void WriteThread::stop(bool finalNoRetry)
         // request is queued BEHIND it, so the file is opened, then closed by internalClose() which emits
         // closed(). With nothing queued, internalClose() finds nothing open and emits nothing -- and no
         // longer releases isOpen either (see wasOpen there), which is what used to inflate the count.
-        if(finalNoRetry)
-        {
-            // PURE skip of a destination that was never opened (the read faulted at byte 0, or the open
-            // failed): the transfer thread still waits for closed() to finish its state machine
-            // (remainDestinationOpen() is its own flag, not this fd), so signal it explicitly.
-            writeFull.release();
-            pauseMutex.release();
-            pauseMutex.release();
-            #ifdef ULTRACOPIER_PLUGIN_SPEED_SUPPORT
-            waitNewClockForSpeed.release();
-            waitNewClockForSpeed2.release();
-            #endif
-            emit internalStartClose();
-            emit closed();
-        }
-        else
-            emit internalStartClose();
+        emit internalStartClose();
         return;
     }
     writeFull.release();

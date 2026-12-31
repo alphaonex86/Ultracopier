@@ -50,11 +50,13 @@ protected:
     void run();
 public:
     /// \brief open the destination to open it
-    void openWrite(const INTERNALTYPEPATH &file,const uint64_t &startSize);
+    void openWrite(const INTERNALTYPEPATH &file,const uint64_t &startSize,const unsigned int &stopCountAtRequest);
+    /// \brief to give back to openWrite(): a stop() after the request cancels that open
+    unsigned int getStopCount();
     /// \brief to return the error string
     std::string errorString() const;
-    /// \brief to stop all (finalNoRetry: pure skip with no put-to-end retry -> signal closed() so the
-    /// inode's close handshake can finish even though the fd was pre-closed; see WriteThread::stop())
+    /// \brief to stop all (finalNoRetry: pure skip with no put-to-end retry). An openWrite() is always
+    /// answered by exactly one closed(), stopped or not; a stop() without open answers nothing.
     void stop(bool finalNoRetry=false);
     /// \brief a retry of a failed attempt: close a still-open destination WITHOUT closed() -- that signal
     /// would land in the NEW attempt's state machine and, the reader being already closed, complete the
@@ -134,7 +136,7 @@ signals:
     void internalStartCloseSilent() const;
     void internalStartEndOfFile() const;
     void internalStartFlushAndSeekToZero() const;
-    void openWriteSend(const INTERNALTYPEPATH &file,const uint64_t &startSize);
+    void openWriteSend(const INTERNALTYPEPATH &file,const uint64_t &startSize,const unsigned int &stopCountAtRequest);
     /// \brief To debug source
     void debugInformation(const Ultracopier::DebugLevel &level,const std::string &fonction,const std::string &text,const std::string &file,const int &ligne) const;
 private:
@@ -145,6 +147,8 @@ private:
     };
     std::string             errorString_internal;
     volatile bool		stopIt;
+    QMutex              stopMutex;		///< stopCount and the re-arm of stopIt by openWrite()
+    unsigned int        stopCount;
     volatile bool       postOperationRequested;
     bool os_spec_flags;
     QMutex              accessList;		///< For use the list
@@ -194,7 +198,7 @@ private slots:
     //void internalReopen();
     void internalEndOfFile();
     void internalFlushAndSeekToZero();
-    void openWriteInternal(const INTERNALTYPEPATH &file,const uint64_t &startSize);
+    void openWriteInternal(const INTERNALTYPEPATH &file,const uint64_t &startSize,const unsigned int &stopCountAtRequest);
 };
 
 #endif // WRITETHREAD_H

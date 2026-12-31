@@ -92,6 +92,9 @@ TransferThreadAsync::TransferThreadAsync() :
     readIsOpenVariable=false;
     writeIsOpenVariable=false;
     realMove=false;
+    openRequested=false;
+    readRequest=0;
+    finishing=false;
     #ifndef Q_OS_UNIX
     PSecurityD=NULL;
     dacl=NULL;
@@ -106,6 +109,10 @@ TransferThreadAsync::TransferThreadAsync() :
 
     //the thread change operation
     if(!connect(this,&TransferThread::internalStartPreOperation,	this,					&TransferThreadAsync::preOperation,          Qt::QueuedConnection))
+        abort();
+    if(!connect(this,&TransferThreadAsync::internalStartFinish,this,&TransferThreadAsync::checkIfAllIsClosedAndDoOperations,Qt::QueuedConnection))
+        abort();
+    if(!connect(this,&TransferThreadAsync::internalStartFinishWithoutOpen,this,&TransferThreadAsync::finishWithoutOpen,Qt::QueuedConnection))
         abort();
     if(!connect(this,&TransferThreadAsync::internalStartRetryAfterError,this,				&TransferThreadAsync::retryAfterErrorInternal,Qt::QueuedConnection))
         abort();
@@ -299,6 +306,7 @@ bool TransferThreadAsync::setFiles(const INTERNALTYPEPATH& source, const int64_t
     readIsOpenVariable=false;
     writeIsOpenVariable=false;
     realMove=false;
+    openRequested=false;
     finalSkipNoRetry=false;//fresh transfer: not a pure-skip until the error policy sets it
     if(!TransferThread::setFiles(source,size,destination,mode))
     {
@@ -354,6 +362,7 @@ void TransferThreadAsync::preOperation()
                              TransferThread::internalStringTostring(source)+", destination: "+TransferThread::internalStringTostring(destination));
     haveStartTime=true;
     needRemove=false;
+    openRequested=false;
     if(isSame())
     {
         ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Notice,"["+std::to_string(id)+"] is same "+
@@ -433,7 +442,12 @@ void TransferThreadAsync::preOperation()
     if(doRightTransfer)
         havePermission = !is_symlink(source) && readSourceFilePermissions(source);
     ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Notice,"["+std::to_string(id)+"] after perm");
-    transfer_stat=TransferStat_WaitForTheTransfer;
+    {
+        QMutexLocker lock(&startStopMutex);
+        if(transfer_stat!=TransferStat_PreOperation || stopIt)
+            return;//stop()/skip() take care of the end
+        transfer_stat=TransferStat_WaitForTheTransfer;
+    }
     ifCanStartTransfer();
     ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Notice,"["+std::to_string(id)+"] emit preOperationStopped()");
     emit preOperationStopped();
@@ -496,10 +510,32 @@ void TransferThreadAsync::setBuffer(const bool buffer)
     writeThread.buffer=buffer;
 }
 
+//stop()/skip() before any open: no close event will come
+void TransferThreadAsync::finishWithoutOpen()
+{
+    readIsClosedVariable=true;
+    writeIsClosedVariable=true;
+    checkIfAllIsClosedAndDoOperations();
+}
+
+void TransferThreadAsync::openSourceAndDestination()
+{
+    QMutexLocker lock(&startStopMutex);
+    if(stopIt)
+        return;//finishWithoutOpen() is queued
+    openRequested=true;
+    readRequest=readThread.getStopCount();
+    readIsClosedVariable=false;
+    writeIsClosedVariable=false;
+    emit openRead(source,mode,readRequest);
+    emit openWrite(destination,0,writeThread.getStopCount());
+}
+
 void TransferThreadAsync::ifCanStartTransfer()
 {
     realMove=false;
     ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Notice,"["+std::to_string(id)+"] start "+internalStringTostring(source)+"->"+internalStringTostring(destination));
+    QMutexLocker lock(&startStopMutex);
     if(transfer_stat!=TransferStat_WaitForTheTransfer /*wait preoperation*/ || !canStartTransfer/*wait start call*/)
     {
         ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Information,"["+std::to_string(id)+
@@ -509,6 +545,7 @@ void TransferThreadAsync::ifCanStartTransfer()
         return;
     }
     transfer_stat=TransferStat_Transfer;
+    lock.unlock();
 
     #ifdef WIDESTRING
     const size_t destinationIndex=destination.rfind(L'/');
@@ -518,7 +555,11 @@ void TransferThreadAsync::ifCanStartTransfer()
         if(!is_dir(path))
             if(!TransferThread::mkpath(path))
             {
+                lock.relock();
+                if(stopIt)
+                    return;//finishWithoutOpen() is queued
                 transfer_stat=TransferStat_PreOperation;//nothing is open: no close event will come for stop()/skip()
+                lock.unlock();
                 #ifdef Q_OS_WIN32
                 ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Warning,"["+std::to_string(id)+"] Unable to create the destination folder: "+internalStringTostring(path)+" "+TransferThread::GetLastErrorStdStr());
                 emit errorOnFile(destination,tr("Unable to create the destination folder: ").toStdString()+TransferThread::GetLastErrorStdStr());
@@ -537,7 +578,11 @@ void TransferThreadAsync::ifCanStartTransfer()
         if(!is_dir(path))
             if(!TransferThread::mkpath(path))
             {
+                lock.relock();
+                if(stopIt)
+                    return;//finishWithoutOpen() is queued
                 transfer_stat=TransferStat_PreOperation;//nothing is open: no close event will come for stop()/skip()
+                lock.unlock();
                 ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Warning,"["+std::to_string(id)+"] Unable to create the destination folder: "+path);
                 #ifdef Q_OS_WIN32
                 emit errorOnFile(destination,tr("Unable to create the destination folder: ")+TransferThread::GetLastErrorStdStr());
@@ -548,6 +593,8 @@ void TransferThreadAsync::ifCanStartTransfer()
             }
     }
     #endif
+    if(stopIt)
+        return;//finishWithoutOpen() is queued
 
     /* http://www.flexhex.com/docs/articles/hard-links.phtml
      * Do here the smblink logic
@@ -580,8 +627,7 @@ void TransferThreadAsync::ifCanStartTransfer()
         {
             //try full move
             realMove=false;
-            openRead(source,mode);
-            openWrite(destination,0);
+            openSourceAndDestination();
             return;
         }
         #endif
@@ -865,8 +911,7 @@ void TransferThreadAsync::ifCanStartTransfer()
                         if(terr==EXDEV || terr==ENOSYS || terr==EINVAL)
                         {
                             unlink(dstPath.c_str());
-                            openRead(source,mode);
-                            openWrite(destination,0);
+                            openSourceAndDestination();
                             return;
                         }
                         readError=false;
@@ -896,8 +941,7 @@ void TransferThreadAsync::ifCanStartTransfer()
             else
             #endif
             {
-                openRead(source,mode);
-                openWrite(destination,0);
+                openSourceAndDestination();
                 return;
             }
         }
@@ -1099,6 +1143,7 @@ bool TransferThreadAsync::runChecksumVerify()
 void TransferThreadAsync::checkIfAllIsClosedAndDoOperations()
 {
     ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Notice,"["+std::to_string(id)+"] stop copy");
+    QMutexLocker lock(&startStopMutex);
     if((readError || writeError) && !needSkip && !stopIt)
     {
         ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Notice,"["+std::to_string(id)+"] resolve error before progress");
@@ -1109,6 +1154,12 @@ void TransferThreadAsync::checkIfAllIsClosedAndDoOperations()
         ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Notice,"["+std::to_string(id)+"] remainFileOpen()");
         return;
     }
+    if(sended_state_postOperationStopped)
+        return;//skip() already ended it
+    finishing=true;
+    lock.unlock();
+    if(stopIt)
+        writeThread.flushBuffer();//what the reader pushed after the stop would be found by the next open
     // Data-loss guard: never remove the user's PRE-EXISTING destination when we wrote nothing into it
     // (an OVERWRITE whose source vanished/errored before the first byte) -- see destinationIsOursToRemove().
     // DYING-DISK guard: on a PURE skip (fileError=Skip, finalSkipNoRetry) the partial destination is the
@@ -1149,6 +1200,7 @@ void TransferThreadAsync::checkIfAllIsClosedAndDoOperations()
         transfer_stat=TransferStat_Checksum;
         emit pushStat(transfer_stat,transferId);
         const bool checksumOk=runChecksumVerify();
+        lock.relock();
         if(!stopIt && !needSkip && !checksumOk)
         {
             fileContentError=true;
@@ -1160,8 +1212,10 @@ void TransferThreadAsync::checkIfAllIsClosedAndDoOperations()
             if(!source.empty() && destinationIsOursToRemove() && source!=destination)
                 unlink(destination);
             transfer_stat=TransferStat_PostTransfer;
+            finishing=false;//the error waits for an answer
             return;
         }
+        lock.unlock();
     }
 
     transfer_stat=TransferStat_PostTransfer;
@@ -1174,7 +1228,8 @@ void TransferThreadAsync::checkIfAllIsClosedAndDoOperations()
     // a failure destroyed the user's only copy and left the destination with wrong/absent metadata.
     // Run it first and treat a critical failure like copyFailed -> keep the source so the user can retry.
     // (Without keepDate the date-set is best-effort and returns true, so a clean move still removes the source.)
-    const bool postOpOk = doFilePostOperation();
+    // Stopped before any open: nothing was written, an existing destination keeps its dates/permissions.
+    const bool postOpOk = (stopIt && !openRequested && !realMove) || doFilePostOperation();
 
     if(mode==Ultracopier::Move && !realMove)
     {
@@ -1211,6 +1266,8 @@ void TransferThreadAsync::checkIfAllIsClosedAndDoOperations()
                                      TransferThread::internalStringTostring(source));
     }
 
+    lock.relock();
+    finishing=false;
     source.clear();
     destination.clear();
     resetExtraVariable();
@@ -1229,11 +1286,14 @@ void TransferThreadAsync::checkIfAllIsClosedAndDoOperations()
 //stop the current copy
 void TransferThreadAsync::stop()
 {
+    QMutexLocker lock(&startStopMutex);
     #ifdef Q_OS_WIN32
     stopItWin=1;
     #endif
     stopIt=true;
     haveStartTime=false;
+    if(finishing)
+        return;
     if(transfer_stat==TransferStat_Idle)
     {
         ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Warning,"["+std::to_string(id)+"] transfer_stat==TransferStat_Idle");
@@ -1253,6 +1313,11 @@ void TransferThreadAsync::stop()
             transfer_stat=TransferStat_Idle;
         return;
     }
+    if(!openRequested)
+    {
+        emit internalStartFinishWithoutOpen();
+        return;
+    }
     if((readError || writeError) && !remainFileOpen())
     {
         // error-wait with both files already closed (a write error closes its own fd): no close event
@@ -1270,10 +1335,13 @@ void TransferThreadAsync::stop()
 //skip the copy
 void TransferThreadAsync::skip()
 {
+    QMutexLocker lock(&startStopMutex);
     #ifdef Q_OS_WIN32
     stopItWin=1;
     #endif
     stopIt=true;
+    if(finishing)
+        return;
     ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Notice,"["+std::to_string(id)+"] start with stat: "+std::to_string(transfer_stat));
     switch(static_cast<TransferStat>(transfer_stat))
     {
@@ -1285,19 +1353,9 @@ void TransferThreadAsync::skip()
             return;
         }
         needSkip=true;
-        //Nothing is open before ifCanStartTransfer() (a retry closed its writer silently), and the
-        //"closed" flags are cleared by setFiles()/retry so remainFileOpen() reads true here anyway.
-        //Stopping never-opened threads waits for a closed() the write side does not send for an
-        //unopened file: the skip never completed and every later file was silently dropped (a
-        //collision dialog answered Skip). No post-operation either: nothing was written, the user's
-        //existing destination keeps its own dates/permissions.
-        resetExtraVariable();
-        transfer_stat=TransferStat_Idle;
-        if(!sended_state_postOperationStopped)
-        {
-            sended_state_postOperationStopped=true;
-            emit postOperationStopped();
-        }
+        //Nothing is open yet. The transfer thread may still be checking this file: it ends it itself, else
+        //the next file could be given to it too early and start without its own preOperation() checks.
+        emit internalStartFinishWithoutOpen();
         return;
     case TransferStat_Transfer:
         if(needSkip)
@@ -1334,6 +1392,11 @@ void TransferThreadAsync::skip()
             emit pushStat(transfer_stat,transferId);
             return;
         }
+        if(!openRequested)
+        {
+            emit internalStartFinishWithoutOpen();
+            return;
+        }
         writeThread.flushBuffer();
         if(remainFileOpen())
         {
@@ -1347,12 +1410,6 @@ void TransferThreadAsync::skip()
             //exactly once. Do NOT fall through to the end-block: re-reading remainFileOpen() there
             //races the close flags set by the transfer thread and double-emits (put-to-end stall).
             return;
-        }
-        else // wait nothing, just quit
-        {
-            ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Notice,"["+std::to_string(id)+"] wait nothing, just quit");
-            transfer_stat=TransferStat_PostOperation;
-            emit internalStartPostOperation();
         }
         if(!source.empty() && needRemove && deletePartiallyTransferredFiles)
             if(exists(source) && source!=destination && destinationIsOursToRemove())
@@ -1391,11 +1448,6 @@ void TransferThreadAsync::skip()
             //flags set by the transfer thread and double-emits (the put-to-end stall).
             return;
         }
-        else // wait nothing, just quit
-        {
-            transfer_stat=TransferStat_PostOperation;
-            emit internalStartPostOperation();
-        }
         break;
     case TransferStat_PostOperation:
         break;
@@ -1403,24 +1455,10 @@ void TransferThreadAsync::skip()
         ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Warning,"["+std::to_string(id)+"] can skip in this state: "+std::to_string(transfer_stat));
         return;
     }
-    //Reached ONLY by the "wait nothing, just quit" branches (no read/write thread was running and
-    //none was stopped) and by the PostOperation case. On these paths NO transfer-thread emit will
-    //ever come (checkIfAllIsClosedAndDoOperations() is driven by read_closed/write_closed, which
-    //only fire for threads that were open), so this end-block is the SOLE emitter and must run.
-    //Because nothing is closing here, remainFileOpen() is read with no concurrent writer -- the
-    //data race that double-emitted (skip here + checkClose on the transfer thread) is gone: every
-    //path that stopped still-open threads now returns above and lets the transfer thread emit once.
-    if(!remainFileOpen())
-    {
-        ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Notice,"["+std::to_string(id)+"] transfer_stat=TransferStat_Idle");
-        transfer_stat=TransferStat_Idle;
-        //emit once per attempt (checkIfAllIsClosedAndDoOperations() guards the same flag)
-        if(!sended_state_postOperationStopped)
-        {
-            sended_state_postOperationStopped=true;
-            emit postOperationStopped();
-        }
-    }
+    //Both files are already closed (an error waits for this answer): no close event will come. Ended by the
+    //transfer thread like any other file: ending it here too raced with it, and the NEXT file got the
+    //completion or the post-operation of this one -> not copied, no error shown.
+    emit internalStartFinish();
 }
 
 //return info about the copied size
@@ -1776,9 +1814,9 @@ void TransferThreadAsync::read_readIsStopped()
     emit pushStat(transfer_stat,transferId);
 }
 
-void TransferThreadAsync::read_closed()
+void TransferThreadAsync::read_closed(const unsigned int &request)
 {
-    if(realMove)
+    if(realMove || request!=readRequest)
         return;
     if(readIsClosedVariable)
     {

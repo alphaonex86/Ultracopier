@@ -103,7 +103,7 @@ private slots:
     //implemente to connect async
     void read_error();
     void read_readIsStopped();
-    void read_closed();
+    void read_closed(const unsigned int &request);
     void write_error();
     void write_closed();
     void read_opened();
@@ -116,10 +116,12 @@ signals:
     //void internalStartResumeAfterErrorAndSeek() const;
     void internalStartPostOperation() const;
     void internalStartRetryAfterError() const;
+    void internalStartFinish() const;
+    void internalStartFinishWithoutOpen() const;
     //async due to tread conflict on from, if(from>=0) {do something, abort() -> on abort from =-1}
-    void openRead(const INTERNALTYPEPATH &file, const Ultracopier::CopyMode &mode);
+    void openRead(const INTERNALTYPEPATH &file, const Ultracopier::CopyMode &mode,const unsigned int &stopCountAtRequest);
     //async due to tread conflict on to, if(to>=0) {do something, abort() -> on abort to =-1}
-    void openWrite(const INTERNALTYPEPATH &file,const uint64_t &startSize);
+    void openWrite(const INTERNALTYPEPATH &file,const uint64_t &startSize,const unsigned int &stopCountAtRequest);
 
     void setFileExistsActionSend(const FileExistsAction &action);
 public slots:
@@ -169,6 +171,10 @@ private:
     bool readIsOpenVariable;
     bool writeIsOpenVariable;
     bool realMove;
+    QMutex startStopMutex;///< a stop()/skip() comes before the open request or after it, never in the middle
+    bool openRequested;///< openRead()+openWrite() sent for this attempt: both will answer closed()
+    unsigned int readRequest;///< the closed() of the reader that belongs to this attempt
+    bool finishing;///< the transfer thread is ending this file: stop()/skip() only raise stopIt, never end it too
     bool remainFileOpen() const;
     bool remainSourceOpen() const;
     bool remainDestinationOpen() const;
@@ -176,6 +182,8 @@ private:
     /// bytes); false for the user's untouched non-empty pre-existing dest (removing it = #9 data loss).
     bool destinationIsOursToRemove() const;
     void resetExtraVariable();
+    void finishWithoutOpen();
+    void openSourceAndDestination();
     void ifCanStartTransfer();
     void checkIfAllIsClosedAndDoOperations();
     /// Re-open source and destination read-only and xxh3-64 both. Drives

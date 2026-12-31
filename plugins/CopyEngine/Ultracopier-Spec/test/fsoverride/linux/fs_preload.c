@@ -66,6 +66,11 @@
  *                              to <off> bytes written, then fail -1/EIO for <n> attempts,
  *                              then succeed. Mirror of `disconnect` for the destination side.
  *
+ *     mkdirhold:<substr>:<release>   mkdir() of a path containing <substr> creates
+ *                              "<release>.begin", then BLOCKS until the file <release>
+ *                              exists (30 s at most) before doing the real call: a network
+ *                              share slow to create a folder. The test acts in between.
+ *
  *   READ-ACCOUNTING (independent of UC_FS_SCENARIO): set UC_FS_READLOG_MATCH=<substr> and
  *   UC_FS_READLOG_PATH=<file>; every SUCCESSFUL read of a path containing <substr> is summed
  *   and the total (decimal bytes) is flushed to <file> periodically. Lets a test tell, objec-
@@ -171,6 +176,7 @@ enum uc_verb {
                      /* matches <substr> (models a bad sector in a directory's OWN blocks): the scan */
                      /* MUST surface it, not treat the partial listing as a complete directory and */
                      /* silently drop every entry after the fault                                    */
+    UC_MKDIRHOLD,    /* mkdir() blocks until the release file (arg2) exists      */
     UC_SYMLINKFAIL,  /* symlink() to a matching DEST linkpath fails -1/EPERM (models Windows 1314    */
                      /* ERROR_PRIVILEGE_NOT_HELD from CreateSymbolicLink without the privilege): the */
                      /* engine must SKIP the un-creatable symlink and COMPLETE the job, never hang    */
@@ -184,6 +190,7 @@ struct uc_rule {
     char arg[UC_MAX_ARG];   /* path-substr, or unused for slow */
     long num;               /* numeric arg (ms for slow; offset for [w]disconnect) */
     long num2;              /* second numeric arg (retry budget for [w]disconnect) */
+    char arg2[UC_MAX_ARG];  /* release file of mkdirhold */
 };
 
 static struct uc_rule g_rules[UC_MAX_RULES];
@@ -402,6 +409,15 @@ static void uc_parse(void)
             strncpy(r->arg, arg, UC_MAX_ARG - 1);
         } else if (strcmp(tok, "renamefail") == 0) {
             r->verb = UC_RENAMEFAIL;
+            strncpy(r->arg, arg, UC_MAX_ARG - 1);
+        } else if (strcmp(tok, "mkdirhold") == 0) {
+            r->verb = UC_MKDIRHOLD;
+            char *lastcolon = strrchr(arg, ':');
+            if (lastcolon != NULL) {
+                *lastcolon = '\0';
+                strncpy(r->arg2, lastcolon + 1, UC_MAX_ARG - 1);
+                r->arg2[UC_MAX_ARG - 1] = '\0';
+            }
             strncpy(r->arg, arg, UC_MAX_ARG - 1);
         } else if (strcmp(tok, "symlinkfail") == 0) {
             r->verb = UC_SYMLINKFAIL;
@@ -692,6 +708,23 @@ static void uc_sleep_ms(long ms)
     ts.tv_sec  = ms / 1000;
     ts.tv_nsec = (ms % 1000) * 1000000L;
     nanosleep(&ts, NULL);
+}
+
+/* Announce "<release>.begin", then wait for the test to create <release> (30 s at most). */
+static void uc_hold_until(const char *release)
+{
+    int (*real_open_p)(const char *, int, ...) =
+        (int (*)(const char *, int, ...))dlsym(RTLD_NEXT, "open");
+    int (*real_close_p)(int) = (int (*)(int))dlsym(RTLD_NEXT, "close");
+    char begin[UC_MAX_ARG + 8];
+    if (real_open_p == NULL || real_close_p == NULL)
+        return;
+    snprintf(begin, sizeof(begin), "%s.begin", release);
+    int fd = real_open_p(begin, O_WRONLY | O_CREAT, 0644);
+    if (fd >= 0)
+        real_close_p(fd);
+    for (int i = 0; i < 3000 && access(release, F_OK) != 0; i++)
+        uc_sleep_ms(10);
 }
 
 /* I/O-order control: if a delayopen rule matches, sleep its <ms> BEFORE the real open() runs. The arg
@@ -1501,6 +1534,9 @@ int mkdir(const char *pathname, mode_t mode)
         errno = EACCES;
         return -1;
     }
+    const struct uc_rule *hold = uc_match(UC_MKDIRHOLD, pathname);
+    if (hold != NULL)
+        uc_hold_until(hold->arg2);
     int rc = real_mkdir(pathname, mode);
     uc_optrace("MKDIR", pathname, rc, (long long)mode);
     return rc;
