@@ -220,6 +220,8 @@ Each transfer window has separate signal connections, avoiding crosstalk.
 
 - `sources/` IS the git repository (full history). Read-only commands (`log`, `show`, `blame`, `log -S`, `diff`) are free; never `commit`/`push`/`reset`/`checkout`/`stash`/`clean`/`rebase` unless the user asks.
 - **Version number:** until a version is published, all work goes into that version (same number, same `CHANGELOG.txt` line); once published it is frozen and the next change needs a new number.
+- **⛔ Packaging tools are PRIVATE (operator rule):** `tools/to-pack/` and `../to-pack/` must never reach the public: not in this repository, not in the source package. Their git is `../to-pack/to-send` (local; never add a public remote); the old `tools/to-pack/` history is its branch `old-tools-to-pack` (search: `git -C ../to-pack/to-send log --all -S<text>`).
+- **This repository is PUBLIC:** before each commit check that nothing private goes in (personal paths, hosts, IPs, accounts).
 - **Release notes:** the operator bumps `Version.h`; Claude adds that version's line to `CHANGELOG.txt` (compact summary of the general logic, max 500 characters per version, no file-level detail).
 - **Current cycle is 3.1.** Tag **`3.1.0.0`** (2026-06-20) marks where 3.1 work started; **`3.0.2.4`** (2026-06-16) is the last stable 3.0 and the async reference point. See what 3.1 changed: `git diff 3.1.0.0 -- <path>` (or `3.0.2.4`). List tags with `git tag --sort=version:refname`.
 
@@ -335,7 +337,7 @@ This is a mature, widely-used project: it must stay stable and bug-free. After *
 - io_uring optional for high-performance async I/O
 
 ### macOS
-- Similar to Unix; the `.app` is cross-built by `tools/to-pack/3-compil-mac.sh`
+- Similar to Unix; the `.app` is cross-built by `../to-pack/to-send/3-compil-mac.sh`
 - No Explorer integration (not applicable)
 
 ## External Dependencies

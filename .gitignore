@@ -75,4 +75,5 @@ build/
 .qmake.stash
 /ultracopier
 /opencode.json
+/tools/to-pack/
 /plugins-alternative/CopyEngine/Rsync/
