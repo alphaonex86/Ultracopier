@@ -518,6 +518,7 @@ void TransferThreadAsync::ifCanStartTransfer()
         if(!is_dir(path))
             if(!TransferThread::mkpath(path))
             {
+                transfer_stat=TransferStat_PreOperation;//nothing is open: no close event will come for stop()/skip()
                 #ifdef Q_OS_WIN32
                 ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Warning,"["+std::to_string(id)+"] Unable to create the destination folder: "+internalStringTostring(path)+" "+TransferThread::GetLastErrorStdStr());
                 emit errorOnFile(destination,tr("Unable to create the destination folder: ").toStdString()+TransferThread::GetLastErrorStdStr());
@@ -536,6 +537,7 @@ void TransferThreadAsync::ifCanStartTransfer()
         if(!is_dir(path))
             if(!TransferThread::mkpath(path))
             {
+                transfer_stat=TransferStat_PreOperation;//nothing is open: no close event will come for stop()/skip()
                 ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Warning,"["+std::to_string(id)+"] Unable to create the destination folder: "+path);
                 #ifdef Q_OS_WIN32
                 emit errorOnFile(destination,tr("Unable to create the destination folder: ")+TransferThread::GetLastErrorStdStr());

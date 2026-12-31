@@ -48,7 +48,7 @@ def run(backends=None, memcheck=H.NONE) -> bool:
     victim = winlane.win_join(real, "f.bin")
     ok_all = True
     try:
-        box.ps("Stop-Process -Name ultracopier -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 800")
+        box.ps(winlane.kill_ours(exe) + "; Start-Sleep -Milliseconds 800")
         box.ps(f"@('{base}','{real}','{home}','{conf_dir}') | "
                "ForEach-Object { New-Item -ItemType Directory -Force -Path $_ | Out-Null }")
         box.ps("$b = New-Object byte[] 1048576; (New-Object System.Random 7).NextBytes($b); "
@@ -73,7 +73,7 @@ def run(backends=None, memcheck=H.NONE) -> bool:
                 break
             completed, _peak, _oom, exit_code = winlane._wait_idle(box, pid, 180, 512)
             box.ps(f"Stop-Process -Id {pid} -Force -ErrorAction SilentlyContinue; "
-                   "Stop-Process -Name ultracopier -Force -ErrorAction SilentlyContinue")
+                   + winlane.kill_ours(exe))
             h1 = _sha(box, victim)
             ok = completed and exit_code is None and h1 == h0
             print(f"      [{mode} onto itself via junction] completed={completed} exit={exit_code} "

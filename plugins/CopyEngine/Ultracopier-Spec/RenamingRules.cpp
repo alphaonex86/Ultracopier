@@ -14,6 +14,7 @@ RenamingRules::RenamingRules(QWidget *parent) :
 
 RenamingRules::~RenamingRules()
 {
+    disconnectUI();//~QDialog() hides the dialog: the focus loss emits editingFinished()
     delete ui;
 }
 

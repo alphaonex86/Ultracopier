@@ -30,7 +30,7 @@
 //
 // argv: <src> <dest> [pause|cancel|puttoend|speedchange|speedlimit]
 #include "CopyEngine.h"
-#include "../../../interface/FacilityInterface.h"
+#include "StubFacility.h"
 #include "../../../interface/PluginInterface_CopyEngine.h"
 #include <QApplication>   // CopyEngine builds QWidgets (options + collision dialogs) -> needs QApplication
 #include <QElapsedTimer>
@@ -56,23 +56,6 @@ static void pumpFor(QApplication &app, int ms) {
     while (t.elapsed() < ms) app.processEvents(QEventLoop::AllEvents, 20);
 }
 
-class StubFacility : public FacilityInterface {
-public:
-    void retranslate() override {}
-    std::string sizeToString(const double &) const override { return std::string(); }
-    std::string sizeUnitToString(const Ultracopier::SizeUnit &) const override { return std::string(); }
-    std::string translateText(const std::string &t) const override { return t; }
-    std::string speedToString(const double &) const override { return std::string(); }
-    Ultracopier::TimeDecomposition secondsToTimeDecomposition(const uint32_t &) const override { return Ultracopier::TimeDecomposition(); }
-    bool haveFunctionality(const std::string &) const override { return false; }
-    std::string callFunctionality(const std::string &, const std::vector<std::string> &) override { return std::string(); }
-    std::string simplifiedRemainingTime(const uint32_t &) const override { return std::string(); }
-    std::string ultimateUrl() const override { return std::string(); }
-    std::string softwareName() const override { return std::string("test"); }
-    bool isUltimate() const override { return false; }
-    bool isIllegal() const override { return false; }
-    void *prepareOpusAudio(const std::string &, QBuffer &) const override { return nullptr; }
-};
 
 static void configure(CopyEngine &e, int inodeThreads) {
     e.setAutoStart(true);

@@ -22,7 +22,7 @@ FolderExistsDialog *FolderExistsDialog::createInstance(QWidget *parent,INTERNALT
 #define CURRENTSEPARATOR "/"
 #endif
 
-#include <QMessageBox>
+#include "NonBlockingWarning.h"
 
 FolderExistsDialog::FolderExistsDialog(QWidget *parent, INTERNALTYPEPATH source, bool isSame, INTERNALTYPEPATH destination,
                                        std::string firstRenamingRule, std::string otherRenamingRule) :
@@ -256,7 +256,7 @@ void FolderExistsDialog::on_lineEditNewName_returnPressed()
     if(ui->Rename->isEnabled())
         on_Rename_clicked();
     else
-        QMessageBox::warning(this,tr("Error"),tr("Try rename with using special characters"));
+        showNonBlockingWarning(this,tr("Error"),tr("Try rename with using special characters"));
 }
 
 void FolderExistsDialog::on_lineEditNewName_textChanged(const QString &arg1)

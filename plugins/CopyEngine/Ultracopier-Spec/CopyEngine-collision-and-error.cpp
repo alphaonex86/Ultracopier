@@ -81,7 +81,12 @@ void CopyEngine::fileAlreadyExists(INTERNALTYPEPATH source,INTERNALTYPEPATH dest
                 ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Notice,"show dialog");
                 FileIsSameDialog *dialog=FileIsSameDialog::createInstance(uiinterface,source,firstRenamingRule,otherRenamingRule,facilityEngine);
                 emit isInPause(true);
-                dialog->exec();/// \bug crash when external close
+                if(!execModal(dialog))
+                {
+                    dialogIsOpen=false;
+                    fileAlreadyExists(source,destination,isSame,thread);//asked again on the new window, no-op if stopped
+                    return;
+                }
                 const FileExistsAction newAction=dialog->getAction();
                 const bool dialogAlways=dialog->getAlways();
                 const std::string dialogNewName=dialog->getNewName();
@@ -145,7 +150,12 @@ void CopyEngine::fileAlreadyExists(INTERNALTYPEPATH source,INTERNALTYPEPATH dest
                 ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Notice,"show dialog");
                 FileExistsDialog *dialog=FileExistsDialog::createInstance(uiinterface,source,destination,firstRenamingRule,otherRenamingRule,facilityEngine);
                 emit isInPause(true);
-                dialog->exec();/// \bug crash when external close
+                if(!execModal(dialog))
+                {
+                    dialogIsOpen=false;
+                    fileAlreadyExists(source,destination,isSame,thread);//asked again on the new window, no-op if stopped
+                    return;
+                }
                 const FileExistsAction newAction=dialog->getAction();
                 const bool dialogAlways=dialog->getAlways();
                 const std::string dialogNewName=dialog->getNewName();
@@ -234,10 +244,16 @@ void CopyEngine::haveNeedPutAtBottom(bool needPutAtBottom, const INTERNALTYPEPAT
 
 void CopyEngine::missingDiskSpace(std::vector<Diskspace> list)
 {
+    if(stopIt)
+        return;
     ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Notice,"show dialog");
     DiskSpace *dialog=DiskSpace::createInstance(facilityEngine,list,uiinterface);
     emit isInPause(true);
-    dialog->exec();/// \bug crash when external close
+    if(!execModal(dialog))
+    {
+        missingDiskSpace(list);//asked again on the new window, no-op if stopped
+        return;
+    }
     const bool ok=dialog->getAction();
     delete dialog;
     emit isInPause(enginePaused);
@@ -356,7 +372,12 @@ void CopyEngine::errorOnFile(INTERNALTYPEPATH fileInfo, std::string errorString,
             emit error(TransferThread::internalStringTostring(fileInfo),size,mdate,errorString);
             FileErrorDialog *dialog=FileErrorDialog::createInstance(uiinterface,fileInfo,errorString,errorType,facilityEngine);
             emit isInPause(true);
-            dialog->exec();/// \bug crash when external close
+            if(!execModal(dialog))
+            {
+                dialogIsOpen=false;
+                errorOnFile(fileInfo,errorString,thread,errorType);//asked again on the new window, no-op if stopped
+                return;
+            }
             const FileErrorAction newAction=dialog->getAction();
             const bool dialogAlways=dialog->getAlways();
             delete dialog;// destroyed before any early return below -> no leak on the Cancel path
@@ -448,7 +469,12 @@ void CopyEngine::folderAlreadyExists(INTERNALTYPEPATH source, INTERNALTYPEPATH d
             dialogIsOpen=true;
             ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Notice,"show dialog");
             FolderExistsDialog *dialog=FolderExistsDialog::createInstance(uiinterface,source,isSame,destination,firstRenamingRule,otherRenamingRule);
-            dialog->exec();/// \bug crash when external close
+            if(!execModal(dialog))
+            {
+                dialogIsOpen=false;
+                folderAlreadyExists(source,destination,isSame,thread);//asked again on the new window, no-op if stopped
+                return;
+            }
             const FolderExistsAction newAction=dialog->getAction();
             const bool dialogAlways=dialog->getAlways();
             const std::string dialogNewName=dialog->getNewName();
@@ -552,7 +578,12 @@ void CopyEngine::errorOnFolder(INTERNALTYPEPATH fileInfo, std::string errorStrin
             ULTRACOPIER_DEBUGCONSOLE(Ultracopier::DebugLevel_Notice,"show dialog");
             emit error(TransferThread::internalStringTostring(fileInfo),size,mdate,errorString);
             FileErrorDialog *dialog=FileErrorDialog::createInstance(uiinterface,fileInfo,errorString,errorType,facilityEngine);
-            dialog->exec();/// \bug crash when external close
+            if(!execModal(dialog))
+            {
+                dialogIsOpen=false;
+                errorOnFolder(fileInfo,errorString,thread,errorType);//asked again on the new window, no-op if stopped
+                return;
+            }
             const FileErrorAction newAction=dialog->getAction();
             const bool dialogAlways=dialog->getAlways();
             delete dialog;// destroyed before any early return below -> no leak on the Cancel path
@@ -654,7 +685,12 @@ void CopyEngine::mkPathErrorOnFolder(INTERNALTYPEPATH folder, std::string errorS
 
             emit error(TransferThread::internalStringTostring(folder),size,mdate,errorString);
             FileErrorDialog *dialog=FileErrorDialog::createInstance(uiinterface,folder,errorString,errorType,facilityEngine);
-            dialog->exec();/// \bug crash when external close
+            if(!execModal(dialog))
+            {
+                dialogIsOpen=false;
+                mkPathErrorOnFolder(folder,errorString,errorType);//asked again on the new window, no-op if stopped
+                return;
+            }
             const FileErrorAction newAction=dialog->getAction();
             const bool dialogAlways=dialog->getAlways();
             delete dialog;// destroyed before any early return below -> no leak on the Cancel path

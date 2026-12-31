@@ -53,13 +53,12 @@ private:
     Ui::copyEngineOptions *	ui;
     bool                    uiIsInstalled;
     bool                    enginePaused;
+    //these belong to the transfer window, which can be deleted before the engine
     QPointer<QWidget>       uiinterface;
-    int                     activeModalDialogCount;
-    bool                    pendingCanBeDeleted;
-    QWidget *               fileDialogParent() const;
-    friend struct ModalDialogScope;
-    Filters *               filters;
-    RenamingRules *			renamingRules;
+    QPointer<Filters>       filters;
+    QPointer<RenamingRules> renamingRules;
+    unsigned int            modalDialogOpen;
+    bool                    canBeDeletedPending;
     FacilityInterface *		facilityEngine;
     bool                    doRightTransfer;
     bool                    keepDate;
@@ -128,6 +127,21 @@ private:
 
     QTimer timerUpdateMount;
     int putAtBottom;//to keep how many automatic put at bottom have been used
+
+    /** \brief the only way to run a modal dialog here: its event loop can close the transfer window,
+     * canBeDeleted() is then held back until the dialog returns
+     * \param dialog on the heap, never on the stack: the window owns it and can delete it
+     * \return false if the answer can't be used (window closed or replaced), the dialog is then deleted */
+    bool execModal(QDialog *dialog);
+    QWidget * fileDialogParent() const;
+    /// \return empty if cancelled or if the window closed meanwhile
+    QStringList askPaths(const std::string &title,const QFileDialog::FileMode &fileMode,
+                         const QString &filter=QString(),const QString &defaultName=QString());
+    /// \return QMessageBox::NoButton if the window closed meanwhile
+    QMessageBox::StandardButton showMessage(const QMessageBox::Icon &icon,const QString &title,const QString &text,
+                                            const QMessageBox::StandardButtons &buttons=QMessageBox::Ok,
+                                            const QMessageBox::StandardButton &defaultButton=QMessageBox::Ok);
+    QString transferListFilter() const;
 private slots:
     #ifdef ULTRACOPIER_PLUGIN_DEBUG_WINDOW
     void updateTheDebugInfo(const std::vector<std::string> &newList, const std::vector<std::string> &newList2, const int &numberOfInodeOperation);

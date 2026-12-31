@@ -34,6 +34,7 @@ Step 'firewall ssh' {
 
 # permanent auto-logon: the GUI tests need an unlocked interactive desktop after every boot
 Step 'autologon' {
+    Set-LocalUser -Name 'uc' -PasswordNeverExpires $true -ErrorAction Stop   # default is 42 days, then auto-logon stops
     $wl = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
     RegSet $wl 'AutoAdminLogon' '1' 'String'
     RegSet $wl 'DefaultUserName' 'uc' 'String'

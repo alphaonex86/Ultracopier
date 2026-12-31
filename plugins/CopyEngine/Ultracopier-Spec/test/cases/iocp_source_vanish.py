@@ -50,7 +50,7 @@ def run(backends=None, memcheck=H.NONE) -> bool:
 
     try:
         # (1) clean + dirs
-        box.ps(f"Stop-Process -Name ultracopier -Force -EA SilentlyContinue; Start-Sleep -Milliseconds 800; "
+        box.ps(f"{W.kill_ours(exe)}; Start-Sleep -Milliseconds 800; "
                f"if(Test-Path '{base}'){{icacls '{base}' /reset /T /C /Q | Out-Null; "
                f"Remove-Item -LiteralPath '{base}' -Recurse -Force -EA SilentlyContinue}}; "
                f"New-Item -ItemType Directory -Force -Path '{src}','{dvic}' | Out-Null")
@@ -79,7 +79,7 @@ def run(backends=None, memcheck=H.NONE) -> bool:
         completed, peak, oom, exit_code = W._wait_idle(box, pid, 180, 1024)
         time.sleep(6)
         box.ps(f"Stop-Process -Id {pid} -Force -EA SilentlyContinue; "
-               f"Stop-Process -Name ultracopier -Force -EA SilentlyContinue")
+               + W.kill_ours(exe))
         crashes, crash_note = W._scan_crashes(box, start)
         # (8) inspect the result tree
         chk = box.ps(f"""
@@ -112,7 +112,7 @@ foreach($f in 'a_good_large.bin','good1.txt','good2.txt'){{ if(Test-Path -Litera
         print(f"    [iocp_source_vanish] {'PASS' if ok else 'FAIL'}")
         return ok
     finally:
-        box.ps(f"Stop-Process -Name ultracopier -Force -EA SilentlyContinue; "
+        box.ps(f"{W.kill_ours(exe)}; "
                f"if(Test-Path '{base}'){{icacls '{base}' /reset /T /C /Q | Out-Null; "
                f"Remove-Item -LiteralPath '{base}' -Recurse -Force -EA SilentlyContinue}}")
 

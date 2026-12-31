@@ -20,7 +20,7 @@ FileIsSameDialog *FileIsSameDialog::createInstance(QWidget *parent, INTERNALTYPE
 #define CURRENTSEPARATOR "/"
 #endif
 
-#include <QMessageBox>
+#include "NonBlockingWarning.h"
 
 FileIsSameDialog::FileIsSameDialog(QWidget *parent, INTERNALTYPEPATH fileInfo,
                                    std::string firstRenamingRule, std::string otherRenamingRule,FacilityInterface * facilityEngine) :
@@ -233,7 +233,7 @@ void FileIsSameDialog::on_lineEditNewName_returnPressed()
     if(ui->Rename->isEnabled())
         on_Rename_clicked();
     else
-        QMessageBox::warning(this,tr("Error"),tr("Try rename with using special characters"));
+        showNonBlockingWarning(this,tr("Error"),tr("Try rename with using special characters"));
 }
 
 void FileIsSameDialog::on_lineEditNewName_editingFinished()

@@ -34,6 +34,21 @@ from lib import harness as H
 IOCP = H.IOCP  # "iocp"
 
 
+def kill_ours(exe: str) -> str:
+    """PowerShell statement stopping only the instances of OUR test exe, never the user's installed one."""
+    return (f"Get-Process -Name ultracopier -ErrorAction SilentlyContinue | Where-Object {{ $_.Path -eq '{exe}' }} | "
+            "Stop-Process -Force -ErrorAction SilentlyContinue")
+
+
+# Win32_Process.Create does not inherit the SSH session environment: hand it over with the test socket
+# suffix, else the launch is forwarded to the user's resident instance (same per-user pipe).
+_ISOLATED_STARTUP = f"""
+$env:ULTRACOPIER_SOCKET_SUFFIX = '{H.TEST_SOCKET_SUFFIX}'
+$envList = [string[]](Get-ChildItem Env: | ForEach-Object {{ $_.Name + '=' + $_.Value }})
+$startup = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{{ EnvironmentVariables = $envList }}
+"""
+
+
 # ---------------------------------------------------------------------------
 # Result -- shaped like harness.Result, with an extra .skipped flag.
 # ---------------------------------------------------------------------------
@@ -380,8 +395,7 @@ def _run_windows_impl(mode, sources_local, *, cfg=None,
     notes = []
     try:
         # (1) clear any running ultracopier on the box (single-instance lock is per-user).
-        box.ps("Stop-Process -Name ultracopier -Force -ErrorAction SilentlyContinue; "
-               "Start-Sleep -Milliseconds 800")
+        box.ps(kill_ours(exe) + "; Start-Sleep -Milliseconds 800")
 
         # (2) make the sandbox dirs, then stage the source tree.
         box.ps(f"@('{base}','{home}','{conf_dir}','{dest}') | "
@@ -480,7 +494,7 @@ def _run_windows_impl(mode, sources_local, *, cfg=None,
 
         # always kill from OUTSIDE -- never a code "exit after copy" shortcut.
         box.ps(f"Stop-Process -Id {pid} -Force -ErrorAction SilentlyContinue; "
-               "Stop-Process -Name ultracopier -Force -ErrorAction SilentlyContinue")
+               + kill_ours(exe))
 
         # (7a) crash scan: Application event-log Event 1000 (WER) for ultracopier.exe during
         #      this run window.  Surface faulting module/exception/offset as mem_errors+notes.
@@ -513,7 +527,7 @@ def _run_windows_impl(mode, sources_local, *, cfg=None,
             diff_text=diff_text, notes="; ".join(n for n in notes if n))
     finally:
         # Best-effort sandbox cleanup on the box (absolute, run-scoped path only).
-        box.ps(f"Stop-Process -Name ultracopier -Force -ErrorAction SilentlyContinue; "
+        box.ps(f"{kill_ours(exe)}; "
                f"if (Test-Path '{base}') {{ Remove-Item -LiteralPath '{base}' -Recurse "
                "-Force -ErrorAction SilentlyContinue }")
 
@@ -546,7 +560,8 @@ def _launch_script(exe, mode, srcs, dest, home, conf_dir, mem_limit_mb, inject=N
         cmdline = " ".join([q(exe), mode] + [q(s) for s in (list(srcs) + [dest])])
         return f"""
 $ErrorActionPreference = 'Stop'
-$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{{ CommandLine = '{cmdline}' }}
+{_ISOLATED_STARTUP}
+$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{{ CommandLine = '{cmdline}'; ProcessStartupInformation = $startup }}
 if ($r.ReturnValue -ne 0) {{ Write-Error ('Win32_Process.Create failed rc=' + $r.ReturnValue); exit 1 }}
 $start = (Get-Date).ToUniversalTime().ToString('o')
 Write-Output ('PID=' + $r.ProcessId + ';START=' + $start)
@@ -557,12 +572,13 @@ Write-Output ('PID=' + $r.ProcessId + ';START=' + $start)
     return f"""
 $ErrorActionPreference = 'Stop'
 $start = (Get-Date).ToUniversalTime().ToString('o')
-$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{{ CommandLine = '{cmdline}' }}
+{_ISOLATED_STARTUP}
+$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{{ CommandLine = '{cmdline}'; ProcessStartupInformation = $startup }}
 if ($r.ReturnValue -ne 0) {{ Write-Error ('Win32_Process.Create(uc_inject) failed rc=' + $r.ReturnValue); exit 1 }}
 $uc = $null
 for ($i=0; $i -lt 60; $i++) {{
     Start-Sleep -Milliseconds 200
-    $uc = Get-Process -Name ultracopier -ErrorAction SilentlyContinue | Select-Object -First 1
+    $uc = Get-Process -Name ultracopier -ErrorAction SilentlyContinue | Where-Object {{ $_.Path -eq '{exe}' }} | Select-Object -First 1
     if ($uc) {{ break }}
 }}
 if (-not $uc) {{ Write-Error 'ultracopier did not start under uc_inject'; exit 1 }}
