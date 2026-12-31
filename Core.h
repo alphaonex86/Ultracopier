@@ -14,6 +14,7 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QUrl>
+#include <QMessageBox>
 #ifndef NOAUDIO
 #include <QBuffer>
 #include <QAudioOutput>
@@ -114,6 +115,8 @@ class Core : public QObject
         /// \brief get the right copy instance (copy engine + interface), by signal emited from copy engine
         int indexCopySenderCopyEngine();
         int indexOfEngine(const PluginInterface_CopyEngine * const engine) const;
+        /// \brief question on a copy window; NoButton if that window closed before the answer
+        static QMessageBox::StandardButton askOnWindow(QWidget * const window,const QString &title,const QString &text,const QMessageBox::StandardButtons &buttons,const QMessageBox::StandardButton &defaultButton);
         /// \brief get the right copy instance (copy engine + interface), by signal emited from interface
         int indexCopySenderInterface();
 

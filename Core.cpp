@@ -4,6 +4,7 @@
 \licence GPL3, see the file COPYING */
 
 #include <QMessageBox>
+#include <QPointer>
 #include <QtPlugin>
 #include <cmath>
 
@@ -133,7 +134,7 @@ void Core::newTransfer(const Ultracopier::CopyMode &mode,const uint32_t &orderId
                         if(needConfirmation)
                         {
                             PluginInterface_CopyEngine * const engine=copyList.at(index).engine;
-                            QMessageBox::StandardButton reply = QMessageBox::question(copyList.at(index).interface,tr("Group window"),tr("Do you want group the transfer with another actual running transfer?"),QMessageBox::Yes|QMessageBox::No,QMessageBox::No);
+                            const QMessageBox::StandardButton reply=askOnWindow(copyList.at(index).interface,tr("Group window"),tr("Do you want group the transfer with another actual running transfer?"),QMessageBox::Yes|QMessageBox::No,QMessageBox::No);
                             confirmed=(reply==QMessageBox::Yes);
                             // another window can finish and auto-close during the modal question: re-locate this one
                             const int reindex=indexOfEngine(engine);
@@ -683,6 +684,19 @@ int Core::indexOfEngine(const PluginInterface_CopyEngine * const engine) const
         if(copyList.at(index).engine==engine)
             return static_cast<int>(index);
     return -1;
+}
+
+QMessageBox::StandardButton Core::askOnWindow(QWidget * const window,const QString &title,const QString &text,const QMessageBox::StandardButtons &buttons,const QMessageBox::StandardButton &defaultButton)
+{
+    //on the heap: the window can close during exec(), and it deletes its children
+    const QPointer<QMessageBox> box(new QMessageBox(QMessageBox::Question,title,text,buttons,window));
+    box->setDefaultButton(defaultButton);
+    box->exec();
+    if(box.isNull())
+        return QMessageBox::NoButton;
+    const QMessageBox::StandardButton reply=box->standardButton(box->clickedButton());
+    delete box.data();
+    return reply;
 }
 
 /// \brief get the right copy instance (copy engine + interface), by signal emited from copy engine
@@ -1350,7 +1364,7 @@ void Core::urlDropped(const std::vector<std::string> &urls)
             if(copyList.at(index).ignoreMode)
             {
                 PluginInterface_CopyEngine * const engine=copyList.at(index).engine;
-                QMessageBox::StandardButton reply=QMessageBox::question(copyList.at(index).interface,tr("Transfer mode"),
+                const QMessageBox::StandardButton reply=askOnWindow(copyList.at(index).interface,tr("Transfer mode"),
                            tr("Do you want to copy? If no, it will be moved."),QMessageBox::Yes|QMessageBox::No|QMessageBox::Cancel,QMessageBox::Cancel);
                 if(indexOfEngine(engine)==-1)
                     return;// the window closed during the modal question

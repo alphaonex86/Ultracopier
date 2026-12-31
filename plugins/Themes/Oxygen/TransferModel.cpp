@@ -43,7 +43,7 @@ QVariant TransferModel::data( const QModelIndex& index, int role ) const
     const TransfertItem& item = *transfertItemList.at(row);
     if(role==Qt::UserRole)
         return (quint64)item.id;
-    else if(role==Qt::DisplayRole)
+    else if(role==Qt::DisplayRole || role==Qt::ToolTipRole)
     {
         switch(column)
         {

@@ -24,7 +24,7 @@
 class StubFacility : public FacilityInterface {
 public:
     void retranslate() override {}
-    std::string sizeToString(const double &) const override { return std::string(); }
+    std::string sizeToString(const double &size) const override { return std::to_string(size); }
     std::string sizeUnitToString(const Ultracopier::SizeUnit &) const override { return std::string(); }
     std::string translateText(const std::string &t) const override { return t; }
     std::string speedToString(const double &) const override { return std::string(); }
@@ -181,6 +181,22 @@ static void addAndRemoveInSameBatch()
     check(model.rowCount()==0,"list empty after the last file completed");
 }
 
+// A path cut by the column width is readable by hovering the cell.
+static void tooltipShowsTheCellText()
+{
+    TransferModel model;
+    StubFacility facility;
+    model.setFacilityEngine(&facility);
+    fill(model,1);
+    for(int column=0;column<model.columnCount();column++)
+    {
+        const QModelIndex cell=model.index(0,column);
+        const QString text=model.data(cell,Qt::DisplayRole).toString();
+        check(!text.isEmpty() && model.data(cell,Qt::ToolTipRole).toString()==text,
+              "the tooltip of column "+std::to_string(column)+" must be the full cell text");
+    }
+}
+
 int main(int argc,char *argv[])
 {
     QApplication app(argc,argv);
@@ -189,6 +205,7 @@ int main(int argc,char *argv[])
     wholeListInOneBatch(8);
     removeOutOfOrder();
     addAndRemoveInSameBatch();
+    tooltipShowsTheCellText();
     std::fprintf(stderr,"translist_sync_test: %d checks, %d failed\n",g_checks,g_fail);
     return g_fail==0 ? 0 : 1;
 }
