@@ -11,11 +11,12 @@ Log line format (TSV):
 The whole thing is best-effort: a failure to write the log NEVER breaks a test.
 """
 from __future__ import annotations
-import os, time, datetime, pathlib, threading
+import os, time, datetime, pathlib, tempfile, threading
 
-# Persistent timing log (tmpfs, per user request). Override with UC_TIMING_LOG.
-TIMING_LOG = os.environ.get("UC_TIMING_LOG",
-                            "/mnt/data/perso/tmpfs/ultracopier-temp/ultracoper-test-time.log")
+from lib import machine
+
+TIMING_LOG = (machine.tool_path("timing_log", "UC_TIMING_LOG")
+              or os.path.join(tempfile.gettempdir(), "ultracopier-spec-test-time.log"))
 
 _lock = threading.Lock()
 _current_case = "?"

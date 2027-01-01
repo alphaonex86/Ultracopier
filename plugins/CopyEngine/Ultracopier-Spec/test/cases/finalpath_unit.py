@@ -28,12 +28,12 @@ _CASES_DIR = str(pathlib.Path(__file__).resolve().parent)
 sys.path[:] = [p for p in sys.path if p not in ("", _CASES_DIR)]
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from lib import harness as H
-from lib import winlane
+from lib import machine, winlane
 
 _UNIT_DIR = pathlib.Path(__file__).resolve().parents[1] / "unit"
 _PRO = _UNIT_DIR / "finalpath_test.pro"
-_MXE_QMAKE_DEFAULT = "/mnt/data/perso/progs/mxe/x86_64/usr/x86_64-w64-mingw32.shared/qt6/bin/qmake6"
-_MXE_BIN_DEFAULT = "/mnt/data/perso/progs/mxe/x86_64/usr/bin"
+_MXE_QMAKE_DEFAULT = os.path.join(machine.MXE_USR, "x86_64-w64-mingw32.shared", "qt6", "bin", "qmake6")
+_MXE_BIN_DEFAULT = os.path.join(machine.MXE_USR, "bin")
 
 
 def _mxe_qmake(cfg) -> str:
@@ -79,7 +79,7 @@ def run(backends=None, memcheck=H.NONE) -> bool:
         return True
     qmake = _mxe_qmake(cfg)
     if not qmake:
-        print("    [iocp] SKIP (MXE Qt6 qmake not found; set [windows] mxe_qmake or UC_MXE_QMAKE)")
+        print("    [iocp] SKIP (MXE Qt6 qmake not found; set [tools] mxe_usr in the test config)")
         return True
 
     local_exe = _build(qmake)

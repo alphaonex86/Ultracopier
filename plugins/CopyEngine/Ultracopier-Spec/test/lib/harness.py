@@ -15,10 +15,11 @@ different parameters and assert on the returned Result.
 from __future__ import annotations
 import glob, os, sys, time, shutil, signal, subprocess, configparser, pathlib, dataclasses, tempfile, threading
 
+from lib import machine
+
 SPEC_DIR = pathlib.Path(__file__).resolve().parents[2]      # .../CopyEngine/Ultracopier-Spec
 SOURCES  = pathlib.Path(__file__).resolve().parents[5]      # .../sources
 TEST_DIR = SPEC_DIR / "test"
-MXE_QMAKE = "/mnt/data/perso/progs/mxe/x86_64/usr/x86_64-w64-mingw32.shared/qt6/bin/qmake"
 
 # ---- backends ---------------------------------------------------------------
 ASYNC, IO_URING, IOCP = "async", "io_uring", "iocp"
@@ -88,13 +89,6 @@ class Result:
                 and not self.oom_killed and self.mem_errors == 0)
 
 
-def real_config_path() -> str:
-    """The PRIVATE test config lives OUTSIDE the repo so secret SOURCE paths can never
-    reach git: ~/.config/ultracopier-spec-test.ini (honors $XDG_CONFIG_HOME)."""
-    base = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
-    return os.path.join(base, "ultracopier-spec-test.ini")
-
-
 _INSTALL_MSG = """\
 ==============================================================================
  Ultracopier-Spec test config not found (or missing [paths] DESTINATIONLINUX):
@@ -122,7 +116,7 @@ def load_config() -> configparser.ConfigParser:
     """Read ONLY the private [paths] config from ~/.config/ultracopier-spec-test.ini.
     Everything else is defaulted in code (the getX(..., fallback=) calls below). If the
     file is absent or has no [paths] DESTINATIONLINUX, stop with install instructions."""
-    real = real_config_path()
+    real = machine.config_path()
     cp = configparser.ConfigParser()
     cp.read([real])
     if not cp.has_option("paths", "DESTINATIONLINUX") or not cp.get("paths", "DESTINATIONLINUX").strip():

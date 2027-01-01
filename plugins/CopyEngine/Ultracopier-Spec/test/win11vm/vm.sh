@@ -8,8 +8,11 @@
 #   vm.sh shot F    save a screenshot of the guest screen to F (.png)
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
-DIR="${UC_WIN11_DIR:-/mnt/data/perso/pc-virtuel/windows-11-64}"
-ISO="${UC_WIN11_ISO:-/mnt/data/read/iso/windows/Win11_24H2_EnglishInternational_x64.iso}"
+CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/ultracopier-spec-test.ini"
+config() { sed -n "/^\[win11vm\]/,/^\[/s/^$1 *= *//p" "$CONFIG"; }
+DIR="${UC_WIN11_DIR:-$(config dir)}"
+ISO="${UC_WIN11_ISO:-$(config iso)}"
+[ -n "$DIR" ] || { echo "vm.sh: set [win11vm] dir in $CONFIG" >&2; exit 1; }
 SSH_PORT="${UC_WIN11_SSH_PORT:-2222}"
 VNC_DISPLAY="${UC_WIN11_VNC:-11}"
 OVMF_CODE=/usr/share/edk2/OvmfX64/OVMF_CODE_4M.secboot.qcow2

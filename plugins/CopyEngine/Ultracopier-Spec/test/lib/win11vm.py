@@ -10,11 +10,11 @@ from __future__ import annotations
 import os, pathlib, re, shutil, subprocess, tempfile, time
 
 from lib import harness as H
-from lib import winlane
+from lib import machine, winlane
 
 VM_SH = H.TEST_DIR / "win11vm" / "vm.sh"
 SSH_PORT = 2222
-MXE = pathlib.Path("/mnt/data/perso/progs/mxe/x86_64/usr")
+MXE = pathlib.Path(machine.MXE_USR)
 MXE_TARGET = MXE / "x86_64-w64-mingw32.shared"
 MXE_QMAKE = MXE_TARGET / "qt6" / "bin" / "qmake6"
 DLL_DIRS = [MXE_TARGET / "qt6" / "bin", MXE_TARGET / "bin"]
@@ -79,6 +79,8 @@ def screenshot(vdir: str, out: str) -> None:
 
 def build_exe() -> pathlib.Path:
     """Cross-build the all-in-one ultracopier.exe (release, nodebug) with MXE Qt6."""
+    if not MXE_QMAKE.is_file():
+        raise RuntimeError("MXE Qt6 not found: set [tools] mxe_usr in the test config")
     sources = pathlib.Path(os.environ.get("UC_WIN11_SOURCES") or H.SOURCES)
     tag = "" if sources == H.SOURCES else "-" + re.sub(r"[^A-Za-z0-9]+", "_", str(sources))[-40:]
     bdir = H.SOURCES / "build" / f"test-win11-mxe{tag}"

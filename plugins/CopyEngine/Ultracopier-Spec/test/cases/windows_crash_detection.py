@@ -28,7 +28,7 @@ ASSERTS:
   * no crash event (Event ID 1000) for ultracopier during the run window
   * no new .dmp file in C:\\cc-test\\dumps
 """
-import os, sys, time, pathlib, subprocess, shutil
+import os, sys, time, pathlib, subprocess, tempfile
 
 _TEST_DIR = pathlib.Path(__file__).resolve().parents[1]
 _CASES_DIR = str(pathlib.Path(__file__).resolve().parent)
@@ -52,14 +52,12 @@ def run(backends=None, memcheck=H.NONE) -> bool:
     # Use winlane to run a large copy on the laptop
     from lib import winlane
 
-    # Build a source tree locally, push to laptop. Stage under the tmpfs temp dir
-    # (NOT inside the source tree) -- it is throwaway, regenerated every run, and must
-    # never be committed. Mirrors timing.py's tmpfs location.
-    src = pathlib.Path('/mnt/data/perso/tmpfs/ultracopier-temp') / 'crash_src'
+    # Build a source tree locally, push to laptop. Stage in the temp dir
+    # (NOT inside the source tree): throwaway, regenerated every run, never committed.
+    stage = tempfile.TemporaryDirectory(prefix='uc-win-crash-')
+    src = pathlib.Path(stage.name) / 'crash_src'
     dest_root = 'C:\\cc-test\\win_crash_dest'
-    if src.exists():
-        shutil.rmtree(src)
-    src.mkdir(parents=True)
+    src.mkdir()
     # Create a moderate-sized tree (enough to trigger the crash, but not too large)
     for i in range(500):
         d = src / f'dir_{i}'
@@ -134,7 +132,7 @@ if ($dumps) {{
     # Cleanup
     box.ps(f'if (Test-Path {remote_src}) {{ Remove-Item -Force -Recurse {remote_src} }}')
     box.ps(f'if (Test-Path {remote_dest}) {{ Remove-Item -Force -Recurse {remote_dest} }}')
-    shutil.rmtree(src, ignore_errors=True)  # only crash_src -- parent is the shared tmpfs temp dir
+    stage.cleanup()
     return ok
 
 

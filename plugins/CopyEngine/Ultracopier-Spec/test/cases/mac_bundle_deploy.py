@@ -18,7 +18,7 @@ to flag an arm64 exe that install_name_tool modified without re-signing.
 A second exe linked against a dylib that is not in the bundle must make the deploy FAIL.
 
 Backend-independent; self-skips (PASS) when the packaging tools or the osxcross prefix are absent
-(UC_OSXCROSS_PREFIX, default /mnt/data/perso/progs/catchchallenger-osxcross).
+([tools] osxcross_prefix in the test config, or UC_OSXCROSS_PREFIX).
 UC_MACDEPLOY_SCRIPT overrides the script under test."""
 import sys, os, pathlib, subprocess, tempfile, shutil, importlib.util, plistlib
 
@@ -26,10 +26,11 @@ _HERE = str(pathlib.Path(__file__).resolve().parent)
 sys.path[:] = [p for p in sys.path if p not in ("", _HERE)]
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from lib import harness as H   # noqa: F401  (signature symmetry with the other cases)
+from lib import machine
 
 _CHECKER = pathlib.Path(__file__).resolve().parents[6] / "to-pack" / "to-send" / "sub-script" / "macdeployqt_linux.py"
 _SCRIPT = os.environ.get("UC_MACDEPLOY_SCRIPT", str(_CHECKER))
-_PREFIX = os.environ.get("UC_OSXCROSS_PREFIX", "/mnt/data/perso/progs/catchchallenger-osxcross")
+_PREFIX = machine.tool_path("osxcross_prefix", "UC_OSXCROSS_PREFIX")
 _BIN = os.path.join(_PREFIX, "osxcross", "target", "bin")
 _QT = os.path.join(_PREFIX, "qt6-macos", "6.5.3", "macos")
 _RCODESIGN = os.path.join(_PREFIX, "bin", "rcodesign")
@@ -117,7 +118,7 @@ def run(backends=None, memcheck=H.NONE) -> bool:
         print(f"    [mac_bundle_deploy] SKIP (private packaging tools not found: {_CHECKER})")
         return True
     if not (os.path.isfile(_tool("clang")) and os.path.isfile(_tool("clang", "arm64")) and os.path.isdir(_QT) and os.path.isfile(_RCODESIGN)):
-        print(f"    [mac_bundle_deploy] SKIP (osxcross + Qt for macOS + rcodesign not found under {_PREFIX})")
+        print(f"    [mac_bundle_deploy] SKIP (osxcross + Qt for macOS + rcodesign not found under '{_PREFIX}', see [tools] osxcross_prefix)")
         return True
     work = pathlib.Path(tempfile.mkdtemp(prefix="uc-mac-deploy-"))
     try:

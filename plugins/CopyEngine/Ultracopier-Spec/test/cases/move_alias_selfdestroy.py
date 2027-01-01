@@ -35,7 +35,7 @@ from lib import harness as H
 
 # TINY payload: just big enough that an O_TRUNC of the source is detectable as content loss.
 # This case writes only a few KB and only to RAM-backed tmpfs (see _distinct_mount_pair) -- it never
-# consumes real disk / /mnt/data, and every leg cleans up in a finally.
+# consumes real disk, and every leg cleans up in a finally.
 PAYLOAD = b"PRECIOUS-payload-must-survive-move/copy-through-symlink-alias\n" * 8   # ~0.5 KB
 WANT = hashlib.sha256(PAYLOAD).hexdigest()
 
@@ -43,7 +43,7 @@ WANT = hashlib.sha256(PAYLOAD).hexdigest()
 def _distinct_mount_pair():
     """Return (source_root, alias_root) on DIFFERENT filesystems (st_dev), both writable, or None.
     The bug needs getDrive(source) != getDrive(dest) -> distinct MOUNT POINTS. tmpfs candidates come
-    FIRST (/dev/shm, /tmp) so the few-KB test data lands in RAM, never on real disk (/mnt/data); the
+    FIRST (/dev/shm, /tmp) so the few-KB test data lands in RAM, never on real disk; the
     ext4 fallbacks are only used if no two tmpfs mounts exist. Either way the payload is < 1 KB."""
     cands = ["/dev/shm", "/tmp", "/var/tmp", os.path.expanduser("~"),
              H.load_config().get("paths", "DESTINATIONLINUX", fallback="/tmp/ultracopier-spec-test")]

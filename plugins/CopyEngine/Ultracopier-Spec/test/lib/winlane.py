@@ -25,11 +25,12 @@ WindowsResult with .skipped == True and .ok == True so the Linux lanes still pas
 no SSH is attempted at all.
 """
 from __future__ import annotations
-import os, posixpath, shlex, subprocess, tempfile, time, uuid, pathlib, dataclasses
+import os, posixpath, shlex, shutil, subprocess, tempfile, time, uuid, pathlib, dataclasses
 
 # Reuse the harness constants / config loader / synthetic-tree expectations so the two
 # lanes stay byte-for-byte in agreement about combo indexes, limits and the Result shape.
 from lib import harness as H
+from lib import machine
 
 IOCP = H.IOCP  # "iocp"
 
@@ -663,7 +664,9 @@ def _deploy_hook(box: _Box, exe_dir: str):
     out = pathlib.Path(tempfile.gettempdir()) / "uc-hook-build"
     out.mkdir(exist_ok=True)
     gxx = os.environ.get("UC_MXE_GXX",
-                         "/mnt/data/perso/progs/mxe/x86_64/usr/bin/x86_64-w64-mingw32.shared-g++")
+                         os.path.join(machine.MXE_USR, "bin", "x86_64-w64-mingw32.shared-g++"))
+    if not shutil.which(gxx):
+        raise RuntimeError("MXE g++ not found: set [tools] mxe_usr in the test config")
     dll, inj = out / "fs_hook.dll", out / "uc_inject.exe"
     b1 = subprocess.run([gxx, "-shared", "-O2", "-o", str(dll), str(here / "fs_hook.cpp"),
                          "-static-libgcc", "-static-libstdc++"], capture_output=True, text=True)
